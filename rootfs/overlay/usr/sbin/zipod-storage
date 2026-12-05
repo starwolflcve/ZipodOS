@@ -1,0 +1,84 @@
+#!/bin/sh
+# Stockage de ZipodOS : la partition FAT32 nommée « ZIPOD », qui contient
+# Musique/ et Jeux/. Elle survit aux redémarrages (le reste du système est en
+# RAM) et c'est elle que l'ordinateur voit en mode disque.
+#
+#   zipod-storage mount        monter /media/zipod (au démarrage)
+#   zipod-storage umount       démonter (à l'arrêt)
+#   zipod-storage disk on|off  mode disque : prêter le stockage à l'ordinateur
+#   zipod-storage status       état
+
+MNT=/media/zipod
+LABEL=ZIPOD
+OPTS=rw,noatime,utf8,shortname=mixed,flush,uid=0,gid=100,fmask=0002,dmask=0002
+LUN=/sys/kernel/config/usb_gadget/zipod/functions/mass_storage.0/lun.0
+
+find_dev() {
+    blkid 2>/dev/null | sed -n "s/^\([^:]*\):.* LABEL=\"$LABEL\".*/\1/p" | head -n 1
+}
+
+is_mounted() { grep -q " $MNT " /proc/mounts; }
+
+do_mount() {
+    mkdir -p "$MNT"
+    is_mounted && return 0
+    dev=$(find_dev)
+    if [ -n "$dev" ] && mount -t vfat -o "$OPTS" "$dev" "$MNT"; then
+        logger -t zipod-storage "stockage $dev monté sur $MNT"
+    else
+        # Pas de stockage : dossier en RAM, pour que tout fonctionne quand même
+        mount -t tmpfs -o mode=0775,gid=100 zipod-ram "$MNT"
+        echo "zipod-storage : pas de partition $LABEL, musique en RAM (perdue à l'arrêt)" >&2
+        logger -t zipod-storage "aucune partition $LABEL : stockage en RAM"
+    fi
+    mkdir -p "$MNT/Musique" "$MNT/Jeux" "$MNT/.zipod"
+}
+
+case "$1" in
+    mount) do_mount ;;
+    umount)
+        is_mounted && { sync; umount "$MNT" || umount -l "$MNT"; }
+        ;;
+    disk)
+        case "$2" in
+            on)
+                [ -e "$LUN" ] || {
+                    echo "Mode disque indisponible : pas de port USB device." >&2
+                    echo "Sous QEMU, le disque se monte sur l'ordinateur avec ./scripts/zipod-disk.sh open (machine arrêtée)." >&2
+                    exit 1
+                }
+                dev=$(find_dev)
+                [ -n "$dev" ] || { echo "Pas de partition $LABEL à partager." >&2; exit 1; }
+                zmusic stop >/dev/null 2>&1
+                sync
+                umount "$MNT" || { echo "Stockage occupé (fichier ouvert ?)." >&2; exit 1; }
+                echo "$dev" > "$LUN/file"
+                echo "Mode disque actif : copier la musique dans Musique/ depuis l'ordinateur,"
+                echo "puis éjecter le disque et lancer 'zipod-storage disk off'."
+                ;;
+            off)
+                [ -e "$LUN" ] && echo > "$LUN/file"
+                do_mount
+                zmusic scan >/dev/null 2>&1
+                echo "Mode disque terminé : $(zmusic status 2>/dev/null | sed -n 's/^tracks=//p') morceau(x)."
+                ;;
+            *) echo "Utilisation : zipod-storage disk on|off" >&2; exit 1 ;;
+        esac
+        ;;
+    status)
+        if is_mounted; then
+            src=$(awk -v m="$MNT" '$2 == m { print $1 }' /proc/mounts)
+            echo "Stockage : $src sur $MNT"
+            df -h "$MNT" | tail -n 1 | awk '{ print "  " $3 " utilisés sur " $2 " (" $4 " libres)" }'
+            echo "  $(find "$MNT/Musique" -type f 2>/dev/null | wc -l) fichier(s) dans Musique/"
+        elif [ -e "$LUN" ] && [ -n "$(cat "$LUN/file" 2>/dev/null)" ]; then
+            echo "Stockage prêté à l'ordinateur (mode disque)"
+        else
+            echo "Stockage non monté"
+        fi
+        ;;
+    *)
+        sed -n '2,10s/^# \{0,1\}//p' "$0"
+        [ "$1" = --help ] || exit 1
+        ;;
+esac

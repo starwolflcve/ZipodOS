@@ -2,7 +2,7 @@
 
 ZipodOS fournit environ 400 commandes Linux standard via **BusyBox**. Il y
 ajoute de vrais outils compilés pour ARM et quelques scripts de compatibilité.
-`zipod-selftest` vérifie l'ensemble (83 tests), et `make test` le lance dans
+`zipod-selftest` vérifie l'ensemble (97 tests), et `make test` le lance dans
 QEMU.
 
 ## Gestion du système
@@ -34,6 +34,17 @@ QEMU.
 | Contrôle | `md5sum`, `sha256sum`, `hexdump`, `xxd`, `strings` |
 | Aide | **`man COMMANDE`** (aide intégrée), `COMMANDE --help` |
 
+## Musique
+
+| Besoin | Commandes |
+|---|---|
+| Lister | **`zmusic list`** |
+| Lire | **`zmusic play N`**, `pause`, `play`, `toggle`, `stop`, `next`, `prev`, `seek +30` |
+| Réglages | **`zmusic volume 60`**, `shuffle on/off`, `repeat off/all/one` |
+| État | **`zmusic status`** |
+| Après une copie | **`zmusic scan`** |
+| Stockage | **`zipod-storage status`**, `zipod-storage disk on/off` (mode disque USB, sur l'iPod) |
+
 ## Disques
 
 | Besoin | Commandes |
@@ -61,6 +72,8 @@ Les commandes en **gras** ne viennent pas de BusyBox :
 
 - **Vrais outils** compilés pour ARM : `htop`, `nano`, `xz`, `mkfs.ext4`,
   `e2fsck`, `tune2fs`, `resize2fs`.
+- **Programmes de ZipodOS** : `zmusic` (lecteur de musique), `zipod-storage`
+  (stockage de la musique), `zipod-keymap` (clavier).
 - **Versions légères** écrites pour ZipodOS (scripts dans `/usr/local/bin`) :
   `file`, `lsblk`, `locate`/`updatedb`, `sudo`, `ss`, `man`. Elles couvrent les
   usages courants, mais pas toutes les options des versions GNU.
@@ -69,7 +82,8 @@ D'autres différences tiennent au fonctionnement du système :
 
 - Pas de pages de manuel complètes : `man` affiche l'aide intégrée.
 - Le système tourne **en RAM** : tout changement (fichiers, utilisateurs,
-  disposition du clavier…) est perdu au redémarrage. Pour un changement
+  disposition du clavier…) est perdu au redémarrage, sauf ce qui est dans
+  `/media/zipod` (musique, jeux). Pour un changement
   permanent, modifier `rootfs/overlay/` puis recompiler.
 - Pas de gestionnaire de paquets : les logiciels s'ajoutent au build
   (`scripts/build-extras.sh`).

@@ -27,7 +27,8 @@ MMIO et le type du bloc dans le DeviceTree Apple (voir plus bas).
 | Démarrage du 2e cœur | `enable-method` à écrire | plus tard (`maxcpus=1`) |
 | Boutons (power, volume, home) | `gpio-keys` | à faire |
 | Écran tactile | contrôleur SPI, firmware chargé par l'OS | à faire (difficile) |
-| NAND | FTL Apple propriétaire | à faire (difficile) : on reste en RAM |
+| NAND | FTL Apple propriétaire | à faire (difficile) : **requis pour garder la musique** ; en attendant, système et musique en RAM |
+| Codec audio | I2S + codec Cirrus Logic/Apple sur I2C, à identifier | à faire : **requis pour la musique** (prise casque, haut-parleur) |
 | Wi-Fi/Bluetooth | Broadcom (`brcmfmac` en SDIO, à confirmer) | à faire |
 | PMIC / batterie | Dialog (I2C) | à faire |
 | GPU | aucun driver libre | probablement jamais |

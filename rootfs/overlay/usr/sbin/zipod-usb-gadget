@@ -1,5 +1,8 @@
 #!/bin/sh
-# Expose un port série USB (CDC ACM) vers l'ordinateur hôte via configfs.
+# Expose vers l'ordinateur, via configfs :
+#  - un port série USB (CDC ACM) : shell ZipodOS ;
+#  - un disque USB (mass storage), vide tant que le mode disque n'est pas
+#    activé (zipod-storage disk on) : c'est par là qu'on copie la musique.
 # Ne fait rien tant qu'aucun contrôleur USB device (UDC) n'est disponible.
 
 G=/sys/kernel/config/usb_gadget/zipod
@@ -15,10 +18,16 @@ echo 0x1d6b > idVendor          # Linux Foundation
 echo 0x0104 > idProduct         # Multifunction Composite Gadget
 mkdir -p strings/0x409
 echo "ZipodOS" > strings/0x409/manufacturer
-echo "ZipodOS console" > strings/0x409/product
+echo "ZipodOS" > strings/0x409/product
 
 mkdir -p configs/c.1/strings/0x409 functions/acm.usb0
 echo "ACM" > configs/c.1/strings/0x409/configuration
 ln -sf "$G/functions/acm.usb0" configs/c.1/
+
+if mkdir -p functions/mass_storage.0 2>/dev/null; then
+    echo 1 > functions/mass_storage.0/lun.0/removable
+    echo "ZipodOS Musique" > functions/mass_storage.0/lun.0/inquiry_string
+    ln -sf "$G/functions/mass_storage.0" configs/c.1/
+fi
 
 echo "$UDC" > UDC && echo "zipod-usb: console série USB active sur $UDC"

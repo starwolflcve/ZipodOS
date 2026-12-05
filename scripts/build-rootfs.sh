@@ -24,10 +24,13 @@ overlay() {
 overlay "$BUILD/extras"
 rm -f "$R/usr/bin/rnano"
 overlay "$TOP/rootfs/overlay"
-mkdir -p "$R"/{proc,sys,dev,tmp,run,root,mnt,home,var/log,var/lib,usr/bin,usr/sbin}
+mkdir -p "$R"/{proc,sys,dev,tmp,run,root,mnt,media/zipod,home,var/log,var/lib,usr/bin,usr/sbin}
 ln -sfn /run "$R/var/run"
 ln -sfn /proc/mounts "$R/etc/mtab"
 install -m 0755 "$BUILD/userspace/zsplash" "$R/usr/bin/zsplash"
+install -m 0755 "$BUILD/userspace/zmusic" "$R/usr/bin/zmusic"
+# Son de test (3 s, 440 Hz) : vérifie la sortie audio sans musique copiée
+python3 "$TOP/scripts/gen-sounds.py" test "$R/usr/share/zipod/test.wav"
 chmod 0600 "$R/etc/shadow"
 chmod 0700 "$R/root"
 

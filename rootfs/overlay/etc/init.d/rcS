@@ -32,6 +32,10 @@ crond                      # tâches planifiées : crontab -e
 
 [ -c /dev/fb0 ] && /usr/bin/zsplash "demarrage"
 
+# --- Musique -----------------------------------------------------------------
+/usr/sbin/zipod-storage mount          # partition ZIPOD -> /media/zipod
+zmusic daemon </dev/null >/dev/null 2>&1 &
+
 # --- Réseau ------------------------------------------------------------------
 ip link set lo up
 if [ -e /sys/class/net/eth0 ]; then

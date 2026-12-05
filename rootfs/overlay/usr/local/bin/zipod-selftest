@@ -128,6 +128,38 @@ t "resize2fs"                 'dd if=/dev/zero bs=1M count=8 2>/dev/null >> img 
 t "image FAT (loop)"          'dd if=/dev/zero of=vfat bs=1M count=8 2>/dev/null && mkfs.vfat vfat >/dev/null && mkdir v && mount -o loop vfat v && echo ok > v/f && umount v'
 t "sync"                      'sync'
 
+section "Musique"
+# joue MOTIF : lance le morceau dont le titre contient MOTIF et vérifie qu'il avance
+cat > "$W/joue" <<'EOS'
+#!/bin/sh
+n=$(zmusic list | grep -F -- "$1" | head -n 1 | awk '{ print $1 }')
+[ -n "$n" ] || { echo "morceau introuvable : $1"; exit 1; }
+zmusic play "$n" >/dev/null && sleep 2
+zmusic status | grep -q '^state=playing' || { zmusic status; exit 1; }
+zmusic status | awk -F= '$1 == "elapsed" && $2 > 0.5 { ok = 1 } END { exit !ok }'
+EOS
+chmod +x "$W/joue"
+t "carte son"                 '[ -c /dev/snd/pcmC0D0p ] && grep -q . /proc/asound/cards'
+if blkid | grep -q 'LABEL="ZIPOD"'; then
+    t "stockage ZIPOD (FAT32)" 'grep -q " /media/zipod vfat " /proc/mounts && [ -d /media/zipod/Musique ]'
+else
+    echo "  (pas de disque ZIPOD : musique en RAM)"
+fi
+t "service zmusic"            'i=0; until zmusic status >/dev/null 2>&1 || [ $i -gt 10 ]; do sleep 1; i=$((i+1)); done; zmusic status | grep -q "^state="'
+t "ajout + scan"              'mkdir -p /media/zipod/Musique/Test && cp /usr/share/zipod/test.wav "/media/zipod/Musique/Test/Son de test.wav" && zmusic scan | grep -q "^ok [1-9]"'
+t "lecture WAV"               './joue "Son de test"'
+if zmusic list | grep -q "Premier démarrage"; then
+    t "lecture MP3 + étiquettes" './joue "ZipodOS - Premier démarrage (Démo)"'
+    t "lecture FLAC + étiquettes" './joue "ZipodOS - Mode disque (Démo)"'
+    t "lecture OGG + étiquettes" './joue "ZipodOS - Batterie pleine (Démo)"'
+    t "avance / recul (seek)"  'zmusic seek 10 >/dev/null && sleep 1 && zmusic status | awk -F= '"'"'$1 == "elapsed" && $2 >= 10 { ok = 1 } END { exit !ok }'"'"''
+fi
+t "pause / reprise"           'zmusic pause >/dev/null && zmusic status | grep -q "^state=paused" && zmusic play >/dev/null && zmusic status | grep -q "^state=playing"'
+t "suivant / précédent"       'a=$(zmusic status | grep ^index=) && zmusic next >/dev/null && b=$(zmusic status | grep ^index=) && [ "$a" != "$b" ] && zmusic prev >/dev/null && zmusic prev >/dev/null && zmusic status | grep -q "^state=playing"'
+t "volume"                    'zmusic volume 50 | grep -qx volume=50 && zmusic volume +10 | grep -qx volume=60 && zmusic volume 80 >/dev/null'
+t "aléatoire / répétition"    'zmusic shuffle on | grep -qx shuffle=1 && zmusic shuffle off | grep -qx shuffle=0 && zmusic repeat all | grep -qx repeat=1 && zmusic repeat off | grep -qx repeat=0'
+t "arrêt"                     'zmusic stop >/dev/null && zmusic status | grep -q "^state=stopped"'
+
 section "Réseau"
 if [ -e /sys/class/net/eth0 ]; then
     i=0

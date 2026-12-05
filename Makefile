@@ -3,6 +3,7 @@
 #   make                  -> kernel + initramfs pour $(TARGET) (qemu par défaut)
 #   make TARGET=n78       -> image pour l'iPod touch 5 (expérimental)
 #   make run-qemu         -> lance l'image QEMU
+#   make disk             -> disque de musique de QEMU (créé une seule fois)
 #   make test             -> autotest des commandes système dans QEMU
 #
 # Le build doit tourner sous Linux : sur macOS, utiliser ./scripts/docker.sh make
@@ -17,9 +18,13 @@ JOBS  ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 export TOP BUILD OUT TARGET KERNEL_VERSION BUSYBOX_VERSION CROSS_COMPILE JOBS ZIPOD_VERSION
 export NCURSES_VERSION NANO_VERSION HTOP_VERSION XZ_VERSION E2FSPROGS_VERSION
 
-.PHONY: all busybox extras userspace rootfs kernel run-qemu test clean distclean help
+.PHONY: all busybox extras userspace rootfs kernel disk run-qemu test clean distclean help
 
+ifeq ($(TARGET),qemu)
+all: kernel disk
+else
 all: kernel
+endif
 
 busybox:
 	scripts/build-busybox.sh
@@ -37,6 +42,10 @@ rootfs: busybox extras userspace
 kernel: rootfs
 	scripts/build-kernel.sh
 
+# Stockage de musique de QEMU (jamais écrasé : il contient la musique copiée)
+disk:
+	scripts/build-disk.sh
+
 run-qemu:
 	scripts/run-qemu.sh
 
@@ -44,12 +53,18 @@ run-qemu:
 test:
 	scripts/test-qemu.sh
 
+# Le disque de musique (out/qemu/zipod-disk.img) n'est jamais supprimé : il
+# contient la musique copiée. L'effacer à la main pour repartir de zéro.
+KEEP := ! -name zipod-disk.img
+
 clean:
-	rm -rf $(BUILD)/rootfs $(BUILD)/kernel-* $(BUILD)/userspace $(OUT)
+	rm -rf $(BUILD)/rootfs $(BUILD)/kernel-* $(BUILD)/userspace
+	-find $(OUT) -type f $(KEEP) -delete 2>/dev/null
 
 # Ne supprime que le contenu de build/ (qui peut être un volume Docker monté).
 distclean:
-	rm -rf $(BUILD)/* $(OUT)
+	rm -rf $(BUILD)/*
+	-find $(OUT) -type f $(KEEP) -delete 2>/dev/null
 
 help:
-	@sed -n '3,9p' Makefile
+	@sed -n '3,10p' Makefile

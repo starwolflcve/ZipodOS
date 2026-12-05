@@ -3,17 +3,22 @@
 Un système d'exploitation basé sur **Linux** pour l'**iPod touch 5e génération**
 (Apple A5, ARMv7 Cortex-A9).
 
-> État : le système démarre sous QEMU, avec un shell complet, le réseau et
-> environ 400 commandes Linux validées par un autotest (83/83). Le démarrage
-> sur le vrai iPod demande encore le travail de bas niveau décrit dans
-> [docs/BOOT.md](docs/BOOT.md) et [docs/HARDWARE.md](docs/HARDWARE.md).
-> Prochaine étape : l'interface graphique.
+ZipodOS garde l'usage d'origine de l'iPod : on branche l'appareil à
+l'ordinateur pour y copier sa musique, puis on l'écoute partout, sans
+connexion. On pourra aussi y ajouter des jeux.
+
+> État : sous QEMU, le système démarre avec un shell complet, le réseau,
+> environ 400 commandes Linux et le lecteur de musique, validés par un
+> autotest (97/97). Le démarrage sur le vrai iPod demande encore le travail de
+> bas niveau décrit dans [docs/BOOT.md](docs/BOOT.md) et
+> [docs/HARDWARE.md](docs/HARDWARE.md). Prochaine étape : l'interface
+> graphique.
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────────────┐
-│ ZipodOS : zsplash, scripts zipod-*          │
+│ ZipodOS : zmusic, zsplash, scripts zipod-*  │
 ├─────────────────────────────────────────────┤
 │ BusyBox (init, shell, ~400 commandes)       │
 │ + nano, htop, xz, e2fsprogs  — initramfs    │
@@ -26,7 +31,8 @@ Un système d'exploitation basé sur **Linux** pour l'**iPod touch 5e générati
 ```
 
 Le kernel embarque l'initramfs : une seule image à charger en RAM. Rien n'est
-écrit dans la flash de l'iPod, donc iOS reste intact.
+écrit dans la flash de l'iPod, donc iOS reste intact. La musique est à part,
+sur une partition FAT32 nommée `ZIPOD` (voir [Musique](#musique)).
 
 ## Démarrage rapide
 
@@ -38,7 +44,8 @@ Le kernel doit être compilé sous Linux. Sur macOS, on passe par Docker :
 ```
 
 Le premier build télécharge et compile tout (kernel, BusyBox, outils) et prend
-un moment ; les suivants ne recompilent que ce qui a changé. Les fichiers de
+un moment ; les suivants ne recompilent que ce qui a changé. Il crée aussi le
+disque de musique de QEMU, avec trois morceaux de démo. Les fichiers de
 compilation sont dans le volume Docker `zipodos-build`, car le système de
 fichiers de macOS, insensible à la casse, casse les sources du kernel.
 
@@ -46,12 +53,13 @@ Tester sous QEMU :
 
 ```sh
 brew install qemu
-./scripts/run-qemu.sh                     # fenêtre graphique + console série
+./scripts/run-qemu.sh                     # fenêtre graphique + console série + son
 NOGRAPHIC=1 ./scripts/run-qemu.sh         # console série seule
+QEMU_AUDIO=none ./scripts/run-qemu.sh     # sans son
 ```
 
-Vérifier que toutes les commandes système fonctionnent (83 tests, environ
-30 s) :
+Vérifier que toutes les commandes système et la musique fonctionnent (97
+tests, environ 1 min) :
 
 ```sh
 ./scripts/test-qemu.sh                    # ou make test
@@ -65,6 +73,7 @@ Les images produites :
 | Fichier | Rôle |
 |---|---|
 | `out/qemu/zImage` + `zipod-qemu.dtb` | test sous QEMU |
+| `out/qemu/zipod-disk.img` | disque de musique de QEMU (jamais effacé par `make clean`) |
 | `out/n78/zipod-n78.img` | zImage + DTB concaténés, à charger sur l'iPod |
 
 ## Utiliser le système
@@ -82,12 +91,48 @@ dans le terminal (console série, appuyer sur Entrée).
 - **Outils** : `htop`, `nano`, `find`, `grep`, `locate`, `tar`, `xz`,
   `mkfs.ext4`, `sudo`… La liste complète est dans
   [docs/COMMANDES.md](docs/COMMANDES.md). `man COMMANDE` affiche l'aide.
+- **Musique** : `zmusic list`, `zmusic play 0`, `zmusic status` (voir
+  ci-dessous).
 - **Arrêt** : `poweroff` ou `reboot`.
 
 Le système tourne entièrement en RAM : tout changement (fichiers,
 utilisateurs, clavier…) est perdu au redémarrage. Pour un changement
-permanent, modifier `rootfs/overlay/` puis recompiler. `root` n'a pas de mot
-de passe.
+permanent, modifier `rootfs/overlay/` puis recompiler. Seule la musique
+(`/media/zipod`) est conservée. `root` n'a pas de mot de passe.
+
+## Musique
+
+La musique vit sur une partition FAT32 nommée `ZIPOD`, montée sur
+`/media/zipod` : `Musique/` pour les morceaux, `Jeux/` pour les futurs jeux.
+FAT32 est lu par tous les ordinateurs sans logiciel à installer.
+
+**Copier de la musique.** Sur l'iPod, le *mode disque* (`zipod-storage disk
+on`) fait apparaître le stockage comme une clé USB sur l'ordinateur. Sous QEMU,
+le script suivant joue le même rôle, avec ZipodOS éteint :
+
+```sh
+./scripts/zipod-disk.sh open     # le disque ZIPOD s'ouvre dans le Finder
+# glisser la musique dans Musique/, par ex. Musique/Artiste/Album/01 Titre.mp3
+./scripts/zipod-disk.sh eject    # puis relancer ./scripts/run-qemu.sh
+```
+
+**Écouter.** Le service `zmusic` démarre avec le système et joue en
+arrière-plan : la musique continue quand on fait autre chose.
+
+| Commande | Effet |
+|---|---|
+| `zmusic list` | morceaux, triés par artiste, album et numéro de piste |
+| `zmusic play N` | lire le morceau N puis la suite |
+| `zmusic pause`, `play`, `toggle`, `stop` | contrôle de la lecture |
+| `zmusic next`, `prev`, `seek +30` | morceau suivant, précédent, avancer |
+| `zmusic volume 60`, `shuffle on`, `repeat all` | volume, aléatoire, répétition |
+| `zmusic status` | morceau en cours |
+| `zmusic scan` | relire `Musique/` après une copie |
+
+Formats lus : MP3, FLAC, OGG Vorbis et WAV. Le titre, l'artiste et l'album
+viennent des étiquettes du fichier, sinon des noms de dossiers. Les fichiers
+AAC/M4A (ceux d'iTunes) ne sont pas encore lus, et les morceaux protégés
+d'Apple Music ne le seront jamais.
 
 ## Arborescence
 
@@ -98,19 +143,34 @@ kernel/dts/               device trees : QEMU (corrigé) et iPod touch 5 (squele
 rootfs/overlay/           fichiers de ZipodOS copiés dans l'initramfs
   etc/                    configuration (init, réseau, utilisateurs, fuseau…)
   usr/local/bin/          compléments : file, lsblk, locate, sudo, ss, man, zipod-selftest
-  usr/sbin/               scripts zipod-* (shell à l'écran, clavier, USB)
-userspace/                programmes ZipodOS en C (zsplash : écran de boot)
-scripts/                  build-*.sh, run-qemu.sh, test-qemu.sh, docker.sh
+  usr/sbin/               scripts zipod-* (stockage, shell à l'écran, clavier, USB)
+userspace/                programmes ZipodOS en C
+  zmusic/                 lecteur de musique (service + commande)
+  zsplash/                écran de démarrage
+  third_party/            décodeurs audio libres (minimp3, dr_flac, dr_wav, stb_vorbis)
+scripts/                  build-*.sh, run-qemu.sh, test-qemu.sh, zipod-disk.sh, docker.sh
 docs/                     commandes disponibles, démarrage sur l'appareil, matériel
 ```
 
 ## Feuille de route
 
-- [x] **Phase 0** : toolchain, kernel, initramfs BusyBox, splash, test QEMU
-- [x] **Phase 0b** : commandes système complètes (réseau, journal, cron, utilisateurs, disques), autotest
-- [ ] **Phase 1** : exécuter du code sur l'iPod (checkm8 A5) et colorer l'écran
-- [ ] **Phase 2** : shim `zboot` (MMU off, framebuffer iBoot → DTB) : logs du kernel à l'écran
-- [ ] **Phase 3** : contrôleur d'interruptions + timer dans le DTS : arrivée dans l'userspace
-- [ ] **Phase 4** : USB `dwc2` en gadget : shell ZipodOS depuis l'ordinateur
-- [ ] **Phase 5** : boutons, 2e cœur, tactile, Wi-Fi, batterie
-- [ ] **Phase 6** : interface graphique ZipodOS (par ex. LVGL sur fbdev, pilotée au tactile)
+Le logiciel avance sous QEMU ; le matériel de l'iPod suit en parallèle.
+
+**Logiciel (sous QEMU)**
+
+- [x] Toolchain, kernel, initramfs BusyBox, splash
+- [x] Commandes système complètes (réseau, journal, cron, utilisateurs, disques), autotest
+- [x] Musique : service de lecture `zmusic`, stockage `ZIPOD`, copie depuis l'ordinateur
+- [ ] Interface graphique façon iPod : accueil, Musique (artistes, albums, morceaux), lecture en cours, réglages
+- [ ] Jeux : format d'installation dans `Jeux/` et premiers jeux
+- [ ] Lecture AAC/M4A, pochettes d'album
+
+**Matériel (iPod touch 5)**
+
+- [ ] Exécuter du code sur l'iPod (checkm8 A5) et colorer l'écran
+- [ ] Shim `zboot` (MMU off, framebuffer iBoot → DTB) : logs du kernel à l'écran
+- [ ] Contrôleur d'interruptions + timer dans le DTS : arrivée dans l'userspace
+- [ ] USB `dwc2` en gadget : shell et mode disque depuis l'ordinateur
+- [ ] Codec audio : le son sur la prise casque et le haut-parleur
+- [ ] NAND : garder la musique entre deux démarrages (difficile)
+- [ ] Boutons, tactile, 2e cœur, batterie, Wi-Fi
