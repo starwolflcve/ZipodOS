@@ -1,0 +1,25 @@
+#!/bin/sh
+# zipod-keymap [disposition] : change la disposition du clavier de l'écran.
+# Sans argument : affiche la disposition actuelle et celles disponibles.
+#   mac-fr  AZERTY, clavier Mac (par défaut)
+#   fr      AZERTY, clavier PC
+#   us      QWERTY américain
+
+D=/usr/share/keymaps
+
+if [ -z "$1" ]; then
+    echo "Disposition actuelle : $(cat /etc/keymap 2>/dev/null || echo us)"
+    echo "Disponibles :"
+    for f in "$D"/*.bmap; do
+        n=${f##*/}
+        echo "  ${n%.bmap}"
+    done
+    exit 0
+fi
+
+if [ ! -f "$D/$1.bmap" ]; then
+    echo "zipod-keymap : disposition inconnue : $1 (voir zipod-keymap sans argument)" >&2
+    exit 1
+fi
+
+loadkmap < "$D/$1.bmap" && echo "$1" > /etc/keymap && echo "Clavier : $1"

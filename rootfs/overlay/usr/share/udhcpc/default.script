@@ -1,0 +1,32 @@
+#!/bin/sh
+# Script appelé par udhcpc (client DHCP de BusyBox) à chaque événement.
+# Variables fournies : interface, ip, mask (préfixe), broadcast, router, dns, domain
+
+RESOLV_CONF=/etc/resolv.conf
+
+case "$1" in
+    deconfig)
+        ip -4 addr flush dev "$interface"
+        ip link set "$interface" up
+        ;;
+
+    bound|renew)
+        ip -4 addr flush dev "$interface"
+        ip addr add "$ip/${mask:-24}" ${broadcast:+broadcast "$broadcast"} dev "$interface"
+
+        if [ -n "$router" ]; then
+            ip route del default dev "$interface" 2>/dev/null
+            set -- $router
+            ip route add default via "$1" dev "$interface"
+        fi
+
+        : > "$RESOLV_CONF"
+        [ -n "$domain" ] && echo "search $domain" >> "$RESOLV_CONF"
+        for ns in $dns; do
+            echo "nameserver $ns" >> "$RESOLV_CONF"
+        done
+        logger -t udhcpc "$interface : $ip/${mask:-24} via ${router:-aucune passerelle}"
+        ;;
+esac
+
+exit 0

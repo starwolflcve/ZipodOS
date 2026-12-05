@@ -1,0 +1,16 @@
+#!/bin/sh
+# ss : affiche les connexions réseau (sockets).
+# Version légère de ZipodOS, basée sur netstat de BusyBox. Options courantes :
+#   -t TCP   -u UDP   -x Unix   -l en écoute   -a toutes   -n numérique
+#   -p processus   -s résumé        exemple : ss -tulpn
+
+args=""
+for a in "$@"; do
+    case $a in
+        -h|--help) sed -n '2,5p' "$0" | cut -c3-; exit 0 ;;
+        -s) exec cat /proc/net/sockstat ;;
+        -*) a=$(echo "$a" | tr -d '46eH'); [ "$a" != - ] && args="$args $a" ;;
+        *) echo "ss : filtres non pris en charge (« $a »), utiliser grep" >&2; exit 1 ;;
+    esac
+done
+exec netstat ${args:--tun}

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Attend le port série USB puis y ouvre un shell (relancé par init).
+while [ ! -c /dev/ttyGS0 ]; do
+    sleep 5
+done
+exec /sbin/getty -n -l /bin/sh -L 115200 ttyGS0 vt100

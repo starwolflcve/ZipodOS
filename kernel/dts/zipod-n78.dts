@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * ZipodOS — device tree de l'iPod touch 5e génération (N78AP)
+ * SoC : Apple A5 (S5L8942X), 2x Cortex-A9, 512 Mo de LPDDR2
+ *
+ * ÉTAT : SQUELETTE. Les adresses marquées TODO sont à relever dans le
+ * DeviceTree Apple de l'IPSW (DeviceTree.n78ap) : voir docs/HARDWARE.md.
+ *
+ * Sans contrôleur d'interruptions ni timer décrits ici, le kernel s'arrêtera
+ * pendant le boot (pas de tick). Avec le framebuffer correctement renseigné,
+ * on voit cependant les premiers messages à l'écran : c'est le premier jalon.
+ */
+
+/dts-v1/;
+
+/ {
+	model = "Apple iPod touch (5th generation)";
+	compatible = "apple,n78", "apple,s5l8942x";
+	#address-cells = <1>;
+	#size-cells = <1>;
+
+	chosen {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* maxcpus=1 : le démarrage du 2e cœur (enable-method) reste à écrire */
+		bootargs = "console=tty0 loglevel=8 maxcpus=1 rdinit=/init";
+
+		/*
+		 * Framebuffer laissé allumé par iBoot. Base, stride et format doivent
+		 * être recopiés depuis boot_args->Video (v_baseAddr, v_rowBytes,
+		 * v_depth) par le shim de boot avant de sauter dans Linux.
+		 * La base ci-dessous (fin de la RAM) est une SUPPOSITION à vérifier.
+		 */
+		framebuffer0: framebuffer@9f700000 {
+			compatible = "simple-framebuffer";
+			reg = <0x9f700000 0x00300000>;	/* TODO */
+			width = <640>;
+			height = <1136>;
+			stride = <(640 * 4)>;
+			format = "a8r8g8b8";
+		};
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a9";
+			reg = <0>;
+		};
+
+		cpu@1 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a9";
+			reg = <1>;
+		};
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x80000000 0x20000000>;		/* 512 Mo */
+	};
+
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/* Ne pas écraser le framebuffer d'iBoot */
+		fb_reserved: framebuffer@9f700000 {
+			reg = <0x9f700000 0x00300000>;	/* TODO : identique à framebuffer0 */
+			no-map;
+		};
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		/*
+		 * TODO, par ordre de priorité :
+		 *
+		 * 1. Contrôleur d'interruptions. Le Cortex-A9 MPCore prévoit un GIC,
+		 *    mais Apple peut utiliser son propre contrôleur : vérifier dans
+		 *    le DeviceTree Apple (nœud "aic"/"interrupt-controller").
+		 *
+		 * 2. Timer : timers privés/globaux du Cortex-A9
+		 *    ("arm,cortex-a9-twd-timer", "arm,cortex-a9-global-timer")
+		 *    s'ils sont exposés, sinon le timer Apple.
+		 *
+		 * 3. UART (lignée Samsung) — console de debug via câble Lightning :
+		 *    serial@XXXXXXXX {
+		 *        compatible = "apple,s5l-uart";
+		 *        reg = <0xXXXXXXXX 0x4000>;
+		 *        interrupts = <...>;
+		 *    };
+		 *
+		 * 4. USB OTG : compatible "snps,dwc2", dr_mode = "peripheral".
+		 */
+	};
+};

@@ -1,0 +1,5 @@
+
+  ZipodOS - shell root
+  Essaie : uname -a, cat /etc/os-release, zsplash "bonjour", poweroff
+  Clavier : zipod-keymap (mac-fr par defaut, fr pour un clavier PC)
+

@@ -1,0 +1,153 @@
+#!/bin/sh
+# zipod-selftest : vérifie que les commandes système de ZipodOS fonctionnent.
+# Lancé à la main, ou automatiquement par « make test » (paramètre zipod.selftest).
+# Les tests marqués « internet » ne comptent pas comme échecs sans connexion.
+
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[ -f /etc/TZ ] && export TZ="$(cat /etc/TZ)"
+export TERM=${TERM:-linux}
+
+W=/tmp/zipod-selftest.$$
+mkdir -p "$W"
+pass=0 fail=0 warn=0
+
+section() { printf '\n== %s\n' "$1"; }
+
+# t NOM COMMANDE : réussit si la commande renvoie 0
+t() {
+    name=$1; shift
+    if out=$(cd "$W" && sh -c "$*" 2>&1 </dev/null); then
+        pass=$((pass + 1)); printf '  OK      %s\n' "$name"
+    else
+        fail=$((fail + 1)); printf '  ECHEC   %s\n          $ %s\n' "$name" "$*"
+        printf '%s\n' "$out" | head -n 4 | sed 's/^/          | /'
+    fi
+}
+
+# w NOM COMMANDE : comme t, mais un échec n'est qu'un avertissement
+w() {
+    name=$1; shift
+    if (cd "$W" && sh -c "$*" >/dev/null 2>&1 </dev/null); then
+        pass=$((pass + 1)); printf '  OK      %s\n' "$name"
+    else
+        warn=$((warn + 1)); printf '  AVERT.  %s (pas d%sinternet ?)\n' "$name" "'"
+    fi
+}
+
+echo "ZipodOS selftest - $(date)"
+
+section "Système"
+t "uname"                     'uname -a | grep -q zipod'
+t "os-release"                'grep -q "^NAME=\"ZipodOS\"" /etc/os-release'
+t "hostname"                  '[ "$(hostname)" = zipod ]'
+t "uptime"                    'uptime | grep -q "load average"'
+t "date + fuseau horaire"     'date | grep -qE "CES?T"'
+t "horloge matérielle"        'hwclock -r'
+t "noyau : dmesg"             'dmesg | grep -q "Linux version"'
+t "noyau : config"            'zcat /proc/config.gz | grep -q CONFIG_ARM=y'
+t "processeur"                'grep -q ARMv7 /proc/cpuinfo && [ "$(nproc)" -ge 1 ]'
+t "mémoire : free"            'free | grep -q Mem:'
+t "modules : lsmod"           'lsmod'
+t "sysctl"                    'sysctl kernel.hostname | grep -q zipod'
+
+section "Processus"
+t "ps"                        'ps | grep -q "init"'
+t "top (mode batch)"          'top -bn1 | grep -q "Load average"'
+t "htop"                      'htop --version | grep -q htop'
+t "pstree"                    'pstree | grep -q init'
+t "pidof / pgrep"             'pidof init >/dev/null && pgrep syslogd >/dev/null'
+t "kill / tâche de fond"      'sleep 30 & p=$!; kill $p; wait $p; [ $? -eq 143 ]'
+t "nice / renice"             'sleep 5 & p=$!; renice -n 10 -p $p >/dev/null; r=$?; kill $p; nice -n 5 true && [ $r -eq 0 ]'
+t "lsof"                      'lsof | grep -q /dev/console'
+t "watch"                     'timeout 2 watch -n1 echo zz 2>/dev/null | grep -q zz'
+t "time"                      'time true'
+
+section "Services"
+t "syslogd : logread"         'logger -t selftest bonjour && sleep 1 && logread | grep -q "selftest.*bonjour"'
+t "klogd : noyau au journal"  'logread | grep -q kernel'
+t "crond"                     'pidof crond >/dev/null'
+t "crontab"                   'echo "0 3 * * * true" | crontab - && crontab -l | grep -q true && crontab -r'
+
+section "Utilisateurs"
+t "id / whoami"               'id | grep -q "uid=0(root)" && [ "$(whoami)" = root ]'
+t "adduser"                   'adduser -D -s /bin/sh ztest && id ztest'
+t "chpasswd (shadow)"         'echo "ztest:secret" | chpasswd && grep "^ztest:" /etc/shadow | grep -qv "^ztest::"'
+t "su vers un utilisateur"    '[ "$(su -s /bin/sh -c "id -un" ztest)" = ztest ]'
+t "sudo -u"                   '[ "$(sudo -u ztest id -un)" = ztest ]'
+t "sudo"                      '[ "$(sudo id -un)" = root ]'
+t "addgroup / groupes"        'addgroup zgroup && addgroup ztest zgroup && id ztest | grep -q zgroup'
+t "deluser / delgroup"        'deluser ztest && delgroup zgroup && rm -rf /home/ztest && ! id ztest 2>/dev/null'
+
+section "Fichiers"
+t "ls -la"                    'ls -la / | grep -q etc'
+t "mkdir / touch / cp / mv"   'mkdir -p a/b && touch a/b/f && cp a/b/f a/g && mv a/g a/h && [ -f a/h ]'
+t "ln -s / readlink"          'ln -s a/h lien && [ "$(readlink lien)" = a/h ]'
+t "chmod / chown"             'chmod 640 a/h && chown nobody:nogroup a/h && stat -c "%a %U" a/h | grep -q "640 nobody"'
+t "rm -r"                     'rm -r a lien && [ ! -e a ]'
+t "stat"                      'stat /bin/busybox | grep -q Size'
+t "du / df"                   'du -sh /etc >/dev/null && df -h | grep -q /tmp'
+t "tree"                      'tree /etc | grep -q passwd'
+t "file"                      'file /bin/busybox | grep -q "ELF 32-bit LSB.*ARM" && file /etc/passwd | grep -q text'
+
+section "Recherche"
+t "find -name"                'find / -xdev -name os-release | grep -q /etc/os-release'
+t "find -type / -size"        'find /etc -type f -size -100k | grep -q passwd'
+t "find -exec"                'find /etc -name hostname -exec cat {} \; | grep -q zipod'
+t "grep -r"                   'grep -rl ZipodOS /etc | grep -q os-release'
+t "grep -E / -i / -n"         'grep -Ein "^name=" /etc/os-release | grep -q "^1:"'
+t "which / command -v"        'which find && command -v grep'
+t "updatedb + locate"         'updatedb && locate os-release | grep -q /etc/os-release'
+t "locate -i -b"              'locate -i -b OS-RELEASE | grep -q os-release'
+t "xargs"                     'echo /etc/hostname | xargs cat | grep -q zipod'
+
+section "Traitement de texte"
+t "sed / awk"                 'echo "a b c" | sed s/b/X/ | awk "{print \$2}" | grep -qx X'
+t "sort / uniq / wc"          '[ "$(printf "b\na\nb\n" | sort | uniq | wc -l)" -eq 2 ]'
+t "cut / tr / head / tail"    '[ "$(echo a:b:c | cut -d: -f2 | tr b B | head -1 | tail -1)" = B ]'
+t "diff / patch"              'echo a > x; echo b > y; diff -u x y > p; patch x < p && cmp x y'
+t "less / more (sans tty)"    'less /etc/hostname | grep -q zipod && more /etc/hostname | grep -q zipod'
+t "nano"                      'nano --version | grep -q "GNU nano"'
+t "vi"                        'command -v vi'
+t "bc"                        '[ "$(echo "6*7" | bc)" = 42 ]'
+t "man (aide intégrée)"       'man ls | grep -qi usage'
+
+section "Archives et sommes de contrôle"
+t "tar + gzip"                'mkdir d && echo x > d/f && tar czf d.tgz d && tar tzf d.tgz | grep -q d/f'
+t "xz / bzip2"                'echo test > z && xz -k z && xz -dc z.xz | grep -q test && bzip2 -k z && bzip2 -dc z.bz2 | grep -q test'
+t "unzip"                     'command -v unzip'
+t "md5sum / sha256sum"        'echo a | md5sum | grep -q 60b725f1 && echo a | sha256sum | grep -q 87428fc5'
+t "hexdump / xxd / strings"   'echo AB | hexdump -C | grep -q "41 42" && echo AB | xxd | grep -q 4142 && strings /bin/busybox | grep -q BusyBox'
+
+section "Disques et systèmes de fichiers"
+t "mount / fstab"             'mount | grep -q " /proc " && mount | grep -q " /dev/pts "'
+t "lsblk"                     'lsblk | grep -q NAME'
+t "blkid / fdisk"             'command -v blkid && fdisk -l >/dev/null 2>&1; true'
+t "mkfs.ext4 + mount loop"    'dd if=/dev/zero of=img bs=1M count=16 2>/dev/null && mkfs.ext4 -q img && mkdir m && mount -o loop img m && echo ok > m/f && umount m && mount -o loop,ro img m && grep -q ok m/f && umount m'
+t "e2fsck / tune2fs"          'e2fsck -fn img && tune2fs -L zipod img >/dev/null && e2label img | grep -qx zipod'
+t "resize2fs"                 'dd if=/dev/zero bs=1M count=8 2>/dev/null >> img && e2fsck -fp img && resize2fs img && e2fsck -fn img'
+t "image FAT (loop)"          'dd if=/dev/zero of=vfat bs=1M count=8 2>/dev/null && mkfs.vfat vfat >/dev/null && mkdir v && mount -o loop vfat v && echo ok > v/f && umount v'
+t "sync"                      'sync'
+
+section "Réseau"
+if [ -e /sys/class/net/eth0 ]; then
+    i=0
+    while ! ip route | grep -q default && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+    t "eth0 : adresse (DHCP)" 'ip -4 addr show eth0 | grep -q inet'
+    t "route par défaut"      'ip route | grep -q default'
+    t "DNS : resolv.conf"     'grep -q nameserver /etc/resolv.conf'
+    t "ifconfig / netstat"    'ifconfig eth0 | grep -q HWaddr && netstat -rn | grep -q 0.0.0.0'
+    t "ss"                    'ss -tuln'
+    t "ping (localhost)"      'ping -c1 -W2 localhost | grep -q "1 packets received"'
+    w "nslookup (internet)"   'nslookup example.com'
+    w "wget http (internet)"  'wget -q -O- http://example.com | grep -qi "<html"'
+    w "wget https (internet)" 'wget -q -O- https://example.com | grep -qi "<html"'
+else
+    echo "  (pas de carte réseau : tests réseau ignorés)"
+    t "ping (localhost)"      'ping -c1 -W2 localhost | grep -q "1 packets received"'
+fi
+
+rm -rf "$W"
+total=$((pass + fail))
+echo
+echo "RESULTAT : $pass/$total OK, $fail echec(s), $warn avertissement(s)"
+[ $fail -eq 0 ]

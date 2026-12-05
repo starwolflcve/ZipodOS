@@ -1,0 +1,84 @@
+#!/bin/sh
+# file : identifie le type d'un fichier.
+# Version légère de ZipodOS : reconnaît les formats courants par leurs
+# premiers octets, sans la base libmagic (~8 Mo, trop lourde pour la RAM).
+
+usage() { echo "Usage: file [-b] FICHIER..." >&2; exit 1; }
+case $1 in --help|-h|"") usage ;; esac
+brief=0
+[ "$1" = "-b" ] && { brief=1; shift; }
+[ $# -eq 0 ] && usage
+
+# Octet n (à partir de 0) de la chaîne hexadécimale $hex
+byte() { echo "$hex" | cut -c$(($1 * 2 + 1))-$(($1 * 2 + 2)); }
+
+elf_desc() {
+    case $(byte 4) in 01) bits=32 ;; 02) bits=64 ;; *) bits=? ;; esac
+    case $(byte 5) in 01) endian=LSB; mach_hex=$(byte 19)$(byte 18) ;;
+                      *)  endian=MSB; mach_hex=$(byte 18)$(byte 19) ;; esac
+    case $(byte 16) in 01) kind=relocatable ;; 02) kind=executable ;;
+                       03) kind="pie executable" ;; 04) kind="core file" ;; *) kind=object ;; esac
+    case $mach_hex in
+        0028) mach=ARM ;; 00b7) mach=aarch64 ;; 003e) mach=x86-64 ;;
+        0003) mach="Intel 80386" ;; 00f3) mach=RISC-V ;; *) mach="machine 0x$mach_hex" ;;
+    esac
+    if grep -q "ld-linux" "$1" 2>/dev/null; then link="dynamically linked"; else link="statically linked"; fi
+    echo "ELF $bits-bit $endian $kind, $mach, $link"
+}
+
+text_desc() {
+    # Caractères de contrôle autres que tabulation / fin de ligne : binaire
+    if [ -n "$(head -c 65536 "$1" | tr -d '\011\012\015\040-\176\200-\377' | head -c 1)" ]; then
+        echo data
+    elif [ -n "$(head -c 65536 "$1" | tr -d '\011\012\015\040-\176' | head -c 1)" ]; then
+        echo "UTF-8 Unicode text"
+    else
+        echo "ASCII text"
+    fi
+}
+
+rc=0
+for f in "$@"; do
+    if [ -L "$f" ]; then t="symbolic link to $(readlink "$f")"
+    elif [ ! -e "$f" ]; then t="cannot open \`$f' (No such file or directory)"; rc=1
+    elif [ -d "$f" ]; then t=directory
+    elif [ -c "$f" ]; then t="character special"
+    elif [ -b "$f" ]; then t="block special"
+    elif [ -p "$f" ]; then t="fifo (named pipe)"
+    elif [ -S "$f" ]; then t=socket
+    elif [ ! -r "$f" ]; then t="regular file, no read permission"
+    elif [ ! -s "$f" ]; then t=empty
+    else
+        hex=$(head -c 20 "$f" | hexdump -v -e '20/1 "%02x"')
+        case $hex in
+            7f454c46*)         t=$(elf_desc "$f") ;;
+            1f8b*)             t="gzip compressed data" ;;
+            fd377a585a00*)     t="XZ compressed data" ;;
+            425a68*)           t="bzip2 compressed data" ;;
+            28b52ffd*)         t="Zstandard compressed data" ;;
+            504b0304*)         t="Zip archive data" ;;
+            89504e470d0a1a0a*) t="PNG image data" ;;
+            ffd8ff*)           t="JPEG image data" ;;
+            47494638*)         t="GIF image data" ;;
+            424d*)             t="PC bitmap" ;;
+            25504446*)         t="PDF document" ;;
+            626b65796d6170*)   t="BusyBox binary keymap" ;;
+            d00dfeed*)         t="Device Tree Blob" ;;
+            070701*|070702*)   t="ASCII cpio archive (SVR4)" ;;
+            2321*)
+                interp=$(head -n 1 "$f" | cut -c3- | sed 's/^ *//')
+                t="script, $interp, $(text_desc "$f")"
+                [ -x "$f" ] && t="$t executable"
+                ;;
+            *)
+                if [ "$(dd if="$f" bs=1 skip=257 count=5 2>/dev/null)" = ustar ]; then
+                    t="POSIX tar archive"
+                else
+                    t=$(text_desc "$f")
+                fi
+                ;;
+        esac
+    fi
+    if [ $brief = 1 ]; then echo "$t"; else echo "$f: $t"; fi
+done
+exit $rc

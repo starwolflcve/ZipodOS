@@ -1,0 +1,3 @@
+# Le Dockerfile ne copie aucun fichier : le projet est monté en volume par
+# scripts/docker.sh. Rien n'a besoin d'être envoyé au daemon lors du build.
+*

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Arrêt de ZipodOS (lancé par init avant poweroff/reboot)
+
+logger -t zipod "Arrêt du système"
+killall udhcpc crond klogd syslogd 2>/dev/null
+sync
+swapoff -a 2>/dev/null
+# La racine (initramfs en RAM) ne se démonte pas : c'est normal, on l'ignore.
+umount -a -r 2>/dev/null
+sync

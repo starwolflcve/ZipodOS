@@ -1,0 +1,38 @@
+#!/bin/sh
+# sudo : exécute une commande en tant qu'un autre utilisateur (root par défaut).
+#   sudo COMMANDE [ARGS]     sudo -u UTILISATEUR COMMANDE
+#   sudo -i                  shell de connexion     sudo -s   shell
+# Sur ZipodOS on est déjà root : sudo lance directement la commande.
+# Depuis un autre compte, il passe par su (mot de passe root demandé).
+
+user=root mode=cmd
+while [ $# -gt 0 ]; do
+    case $1 in
+        -u) user=$2; shift 2 ;;
+        -u*) user=${1#-u}; shift ;;
+        -i) mode=login; shift ;;
+        -s) mode=shell; shift ;;
+        -E|-H|-n|-k|-S|-v) shift ;;              # sans effet ici
+        -h|--help) sed -n '2,6p' "$0" | cut -c3-; exit 0 ;;
+        --) shift; break ;;
+        -*) echo "sudo : option non prise en charge : $1" >&2; exit 1 ;;
+        *) break ;;
+    esac
+done
+
+if [ "$user" = "$(id -un)" ]; then
+    case $mode in
+        login) cd ~ && exec /bin/sh -l ;;
+        shell) exec "${SHELL:-/bin/sh}" ;;
+    esac
+    [ $# -eq 0 ] && { echo "Usage: sudo COMMANDE (sudo -h pour l'aide)" >&2; exit 1; }
+    exec "$@"
+fi
+
+case $mode in
+    login) exec su - "$user" ;;
+    shell) exec su "$user" ;;
+esac
+[ $# -eq 0 ] && { echo "Usage: sudo -u $user COMMANDE" >&2; exit 1; }
+# « -- » : les options de la commande (ex. id -un) ne doivent pas aller à su
+exec su -s /bin/sh -c 'exec "$0" "$@"' -- "$user" "$@"

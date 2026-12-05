@@ -1,0 +1,5 @@
+# Entrées ajoutées à l'initramfs par le kernel (format usr/gen_init_cpio).
+# /dev/console doit exister avant que devtmpfs soit monté.
+dir /dev 0755 0 0
+nod /dev/console 0600 0 0 c 5 1
+nod /dev/null 0666 0 0 c 1 3

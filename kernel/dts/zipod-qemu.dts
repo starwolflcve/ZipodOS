@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * ZipodOS — device tree pour QEMU (machine vexpress-a9)
+ *
+ * Reprend le DT officiel et corrige l'affichage : le transmetteur DVI SiI9022
+ * a deux entrées (core tile et carte mère), mais le driver sii902x prend son
+ * port@1 pour une sortie et attend indéfiniment un « bridge » qui n'existe pas.
+ * Le CLCD de la core tile (celui qu'on utilise) reste alors bloqué et
+ * /dev/fb0 n'apparaît jamais. On supprime le lien vers le CLCD de la carte
+ * mère, qui est de toute façon désactivé sur cette plateforme.
+ */
+
+#include "arm/vexpress-v2p-ca9.dts"
+
+/ {
+	model = "ZipodOS QEMU (vexpress-a9)";
+
+	/* 2 cœurs comme l'Apple A5 (la carte en décrit 4) */
+	pmu {
+		interrupts = <0 60 4>, <0 61 4>;
+		interrupt-affinity = <&A9_0>, <&A9_1>;
+	};
+};
+
+/delete-node/ &A9_2;
+/delete-node/ &A9_3;
+
+/delete-node/ &dvi_bridge_in_mb;
+/delete-node/ &clcd_pads_mb;
+
+/* Contrôleur USB ISP1761 : QEMU ne l'émule pas, le driver échoue au boot */
+&{/bus@40000000/motherboard-bus@40000000/usb@3,03000000} {
+	status = "disabled";
+};

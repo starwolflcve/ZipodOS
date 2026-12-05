@@ -1,0 +1,47 @@
+#!/bin/sh
+# locate : retrouve des fichiers par leur nom grâce à l'index d'updatedb.
+#   locate [-i] [-c] [-b] MOTIF...
+#   -i  ignorer la casse   -c  compter seulement   -b  chercher dans le nom seul
+
+DB=/var/lib/locate.db
+icase="" count=0 base=0
+while [ $# -gt 0 ]; do
+    case $1 in
+        -i) icase=-i ;;
+        -c) count=1 ;;
+        -b) base=1 ;;
+        -h|--help) sed -n '2,4p' "$0" | cut -c3-; exit 0 ;;
+        --) shift; break ;;
+        -*) echo "locate : option inconnue : $1" >&2; exit 1 ;;
+        *) break ;;
+    esac
+    shift
+done
+[ $# -eq 0 ] && { echo "Usage: locate [-i] [-c] [-b] MOTIF..." >&2; exit 1; }
+
+# Index absent (premier usage depuis le démarrage) : on le construit
+if [ ! -s "$DB" ]; then
+    echo "locate : construction de l'index (updatedb)..." >&2
+    /usr/local/bin/updatedb
+fi
+
+result=$(
+    for pat in "$@"; do
+        if [ $base = 1 ]; then
+            awk -F/ -v p="$pat" -v ic="$icase" '{
+                n = $NF; q = p
+                if (ic != "") { n = tolower(n); q = tolower(q) }
+                if (index(n, q)) print
+            }' "$DB"
+        else
+            grep $icase -F -- "$pat" "$DB"
+        fi
+    done | sort -u
+)
+
+if [ $count = 1 ]; then
+    [ -n "$result" ] && echo "$result" | wc -l || echo 0
+else
+    [ -n "$result" ] && echo "$result"
+fi
+[ -n "$result" ]

@@ -1,0 +1,8 @@
+#!/bin/sh
+# updatedb : construit l'index des fichiers utilisé par locate.
+case $1 in --help|-h) echo "Usage: updatedb   (indexe tous les fichiers pour locate)"; exit 0 ;; esac
+
+DB=/var/lib/locate.db
+mkdir -p "${DB%/*}"
+find / \( -path /proc -o -path /sys -o -path /dev -o -path /run \) -prune -o -print \
+    2>/dev/null > "$DB.tmp" && mv "$DB.tmp" "$DB"

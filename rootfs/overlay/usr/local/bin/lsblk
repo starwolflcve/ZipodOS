@@ -1,0 +1,36 @@
+#!/bin/sh
+# lsblk : liste les périphériques de stockage et leurs partitions.
+# Version légère de ZipodOS (lit /sys/block et /proc/mounts).
+
+case $1 in --help|-h) echo "Usage: lsblk   (liste disques, partitions et points de montage)"; exit 0 ;; esac
+
+human() {
+    awk -v b="$1" 'BEGIN {
+        split("B K M G T P", u, " "); i = 1
+        while (b >= 1024 && i < 6) { b /= 1024; i++ }
+        if (i == 1 || b == int(b)) printf "%d%s", b, u[i]; else printf "%.1f%s", b, u[i]
+    }'
+}
+
+show() {   # show DOSSIER_SYSFS TYPE PRÉFIXE
+    n=${1##*/}
+    size=$(( $(cat "$1/size") * 512 ))
+    ro=$(cat "$1/ro" 2>/dev/null || echo 0)
+    mp=$(awk -v d="/dev/$n" '$1 == d { print $2; exit }' /proc/mounts)
+    printf '%-14s %-8s %7s %2s %-5s %s\n' "$3$n" "$(cat "$1/dev")" "$(human $size)" "$ro" "$2" "$mp"
+}
+
+printf '%-14s %-8s %7s %2s %-5s %s\n' NAME MAJ:MIN SIZE RO TYPE MOUNTPOINTS
+for d in /sys/block/*; do
+    [ -e "$d" ] || continue
+    name=${d##*/}
+    case $name in
+        ram*) continue ;;                                    # comme lsblk : masqués
+        loop*) [ "$(cat "$d/size")" = 0 ] && continue; type=loop ;;
+        *) type=disk ;;
+    esac
+    show "$d" $type ""
+    for p in "$d/$name"*; do
+        [ -e "$p/partition" ] && show "$p" part "└─"
+    done
+done

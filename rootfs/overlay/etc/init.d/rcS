@@ -1,0 +1,54 @@
+#!/bin/sh
+# Démarrage de ZipodOS (lancé une fois par init)
+
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[ -f /etc/TZ ] && export TZ="$(cat /etc/TZ)"
+
+# --- Systèmes de fichiers ----------------------------------------------------
+mount -t proc proc /proc
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm
+mount -a                                   # le reste : voir /etc/fstab
+ln -sf /proc/self/fd /dev/fd
+ln -sf /proc/self/fd/0 /dev/stdin
+ln -sf /proc/self/fd/1 /dev/stdout
+ln -sf /proc/self/fd/2 /dev/stderr
+
+# Arborescence variable (l'initramfs est en RAM : tout repart à zéro au boot)
+mkdir -p /run/lock /var/log /var/lib /var/spool/cron/crontabs /var/tmp /home
+chmod 1777 /var/tmp
+
+# Seuls les messages graves du noyau s'affichent à l'écran (le reste : dmesg)
+dmesg -n 3
+
+# --- Identité, clavier -------------------------------------------------------
+hostname -F /etc/hostname
+/usr/sbin/zipod-keymap "$(cat /etc/keymap)" >/dev/null
+
+# --- Services ----------------------------------------------------------------
+syslogd -C256              # journal en mémoire : logread
+klogd                      # messages du noyau vers le journal
+crond                      # tâches planifiées : crontab -e
+
+[ -c /dev/fb0 ] && /usr/bin/zsplash "demarrage"
+
+# --- Réseau ------------------------------------------------------------------
+ip link set lo up
+if [ -e /sys/class/net/eth0 ]; then
+    # DHCP en tâche de fond : le démarrage n'attend pas le réseau
+    udhcpc -i eth0 -b -S -s /usr/share/udhcpc/default.script >/dev/null 2>&1
+fi
+/usr/sbin/zipod-usb-gadget
+
+logger -t zipod "ZipodOS démarré"
+
+. /etc/os-release
+echo
+echo "  Bienvenue sur $PRETTY_NAME ($(uname -r), $(uname -m))"
+echo
+
+# Autotest automatique (paramètre noyau zipod.selftest), puis extinction.
+# En tâche de fond : init doit avoir fini rcS pour traiter poweroff.
+if grep -qw zipod.selftest /proc/cmdline; then
+    ( /usr/local/bin/zipod-selftest; poweroff ) </dev/null &
+fi

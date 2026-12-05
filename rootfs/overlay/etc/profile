@@ -1,0 +1,37 @@
+# /etc/profile — environnement des shells de ZipodOS
+
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=${HOME:-/root}
+export PAGER=less
+export EDITOR=nano
+export LESS=-R
+
+# Fuseau horaire (voir /etc/TZ ; défaut : Europe/Paris)
+[ -f /etc/TZ ] && export TZ="$(cat /etc/TZ)"
+
+# Console série : le terminal de l'ordinateur sait faire mieux que vt102,
+# et on lui demande sa taille (sinon vi, less, top et htop restent en 80x24).
+case "$(tty 2>/dev/null)" in
+    /dev/ttyAMA*|/dev/ttyS*|/dev/ttyGS*)
+        [ "$TERM" = vt102 ] && export TERM=xterm-256color
+        resize >/dev/null 2>&1
+        # Pas de réponse du terminal : taille standard plutôt que 0x0
+        [ -n "$(stty size 2>/dev/null)" ] || stty rows 24 cols 80 2>/dev/null
+        ;;
+    /dev/tty[0-9]*)
+        # Écran (console virtuelle) : init a pu hériter de TERM=vt102 de la
+        # console série, qui ne connaît ni F1-F12 ni les couleurs complètes.
+        export TERM=linux
+        ;;
+esac
+
+if [ "$(id -u)" -eq 0 ]; then
+    export PS1='\[\e[1;35m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]# '
+else
+    export PS1='\[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]$ '
+fi
+
+alias ll='ls -la'
+alias la='ls -A'
+alias l='ls -CF'
+alias ..='cd ..'

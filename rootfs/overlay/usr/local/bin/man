@@ -1,0 +1,29 @@
+#!/bin/sh
+# man : ZipodOS n'embarque pas les pages de manuel (trop lourdes pour la RAM) ;
+# man affiche à la place l'aide intégrée de la commande.
+
+case $1 in
+    "") echo "Quelle page de manuel voulez-vous ? (ex. : man ls)" >&2; exit 1 ;;
+    -h|--help) sed -n '2,3p' "$0" | cut -c3-; exit 0 ;;
+    [0-9]*) shift ;;                       # man 1 ls : la section est ignorée
+esac
+cmd=$1
+
+path=$(command -v "$cmd") || { echo "Pas d'entrée de manuel pour $cmd" >&2; exit 16; }
+
+case $path in
+    */*) ;;
+    *) echo "$cmd est une commande interne du shell : voir « help »."; exit 0 ;;
+esac
+
+if [ "$(readlink -f "$path")" = "$(readlink -f /bin/busybox)" ]; then
+    help=$(busybox "$cmd" --help 2>&1)
+else
+    help=$("$path" --help 2>&1)
+fi
+
+{
+    echo "$(echo "$cmd" | tr a-z A-Z)(1)        Aide intégrée (ZipodOS n'a pas de pages de manuel)"
+    echo
+    echo "$help"
+} | ${PAGER:-less}

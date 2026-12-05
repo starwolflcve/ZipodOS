@@ -1,0 +1,24 @@
+#!/bin/sh
+# Expose un port série USB (CDC ACM) vers l'ordinateur hôte via configfs.
+# Ne fait rien tant qu'aucun contrôleur USB device (UDC) n'est disponible.
+
+G=/sys/kernel/config/usb_gadget/zipod
+UDC=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+
+if [ -z "$UDC" ]; then
+    echo "zipod-usb: aucun contrôleur USB device, gadget ignoré"
+    exit 0
+fi
+
+mkdir -p "$G" && cd "$G" || exit 1
+echo 0x1d6b > idVendor          # Linux Foundation
+echo 0x0104 > idProduct         # Multifunction Composite Gadget
+mkdir -p strings/0x409
+echo "ZipodOS" > strings/0x409/manufacturer
+echo "ZipodOS console" > strings/0x409/product
+
+mkdir -p configs/c.1/strings/0x409 functions/acm.usb0
+echo "ACM" > configs/c.1/strings/0x409/configuration
+ln -sf "$G/functions/acm.usb0" configs/c.1/
+
+echo "$UDC" > UDC && echo "zipod-usb: console série USB active sur $UDC"

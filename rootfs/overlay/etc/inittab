@@ -1,0 +1,15 @@
+# /etc/inittab — init de BusyBox
+::sysinit:/etc/init.d/rcS
+
+# Shell sur la console principale (écran ou port série selon console=).
+# cttyhack en fait un vrai terminal : Ctrl-C, contrôle des tâches, taille.
+::askfirst:/bin/cttyhack /bin/sh -l
+
+# Shell sur l'écran (fenêtre QEMU), sauf si la console principale y est déjà
+tty1::respawn:/usr/sbin/zipod-screenshell
+
+# Shell sur le port série USB (gadget ACM), dès qu'il apparaît
+::respawn:/usr/sbin/zipod-usbshell
+
+::ctrlaltdel:/sbin/reboot
+::shutdown:/etc/init.d/rcK
