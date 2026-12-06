@@ -3,16 +3,16 @@
 # l'iPod en USB : il apparaît dans le Finder (ou le gestionnaire de fichiers)
 # et on y glisse sa musique dans le dossier Musique.
 #
-#   ./scripts/zipod-disk.sh open     ouvrir le disque (QEMU doit être arrêté)
-#   ./scripts/zipod-disk.sh eject    l'éjecter avant de relancer QEMU
-#   ./scripts/zipod-disk.sh status   disque ouvert ou non
+#   ./scripts/ipod-disk.sh open     ouvrir le disque (QEMU doit être arrêté)
+#   ./scripts/ipod-disk.sh eject    l'éjecter avant de relancer QEMU
+#   ./scripts/ipod-disk.sh status   disque ouvert ou non
 #
-# Formats lus par ZipodOS : MP3, FLAC, OGG, WAV. Ranger de préférence en
+# Formats lus par ipodOS : MP3, FLAC, OGG, WAV. Ranger de préférence en
 # Musique/Artiste/Album/01 Titre.mp3 (les étiquettes des fichiers priment).
 set -euo pipefail
 
 TOP=${TOP:-$(cd "$(dirname "$0")/.." && pwd)}
-IMG=${ZIPOD_DISK:-$TOP/out/qemu/zipod-disk.img}
+IMG=${IPOD_DISK:-$TOP/out/qemu/ipod-disk.img}
 
 die() { echo "$*" >&2; exit 1; }
 
@@ -27,7 +27,7 @@ Darwin)
         found && /^\/dev\/disk/ { print $1; exit }'; }
     case "${1:-}" in
     open)
-        qemu_running && die "QEMU utilise le disque : éteindre ZipodOS d'abord (poweroff)."
+        qemu_running && die "QEMU utilise le disque : éteindre ipodOS d'abord (poweroff)."
         dev=$(attached)
         if [ -z "$dev" ]; then
             hdiutil attach -imagekey diskimage-class=CRawDiskImage "$IMG" >/dev/null 2>&1
@@ -36,8 +36,8 @@ Darwin)
         mnt=$(diskutil info "$dev" | sed -n 's/^ *Mount Point: *//p')
         [ -n "$mnt" ] || die "Disque attaché ($dev) mais non monté."
         open "$mnt/Musique"
-        echo "Disque ZIPOD ouvert : $mnt"
-        echo "Copier la musique dans Musique/, puis : ./scripts/zipod-disk.sh eject"
+        echo "Disque IPOD ouvert : $mnt"
+        echo "Copier la musique dans Musique/, puis : ./scripts/ipod-disk.sh eject"
         ;;
     eject)
         dev=$(attached)
@@ -47,7 +47,7 @@ Darwin)
         [ -n "$mnt" ] && { dot_clean -m "$mnt" 2>/dev/null || true
                            rm -rf "$mnt/.fseventsd" "$mnt/.Trashes" "$mnt/.Spotlight-V100" 2>/dev/null || true; }
         hdiutil detach "$dev" >/dev/null 2>&1
-        echo "Disque éjecté : relancer ZipodOS (./scripts/run-qemu.sh)."
+        echo "Disque éjecté : relancer ipodOS (./scripts/run-qemu.sh)."
         ;;
     status)
         dev=$(attached)
@@ -60,13 +60,13 @@ Linux)
     attached() { losetup -j "$IMG" 2>/dev/null | cut -d: -f1 | head -n 1; }
     case "${1:-}" in
     open)
-        qemu_running && die "QEMU utilise le disque : éteindre ZipodOS d'abord (poweroff)."
+        qemu_running && die "QEMU utilise le disque : éteindre ipodOS d'abord (poweroff)."
         dev=$(attached)
         [ -n "$dev" ] || dev=$(udisksctl loop-setup -f "$IMG" | grep -o '/dev/loop[0-9]*')
         udisksctl mount -b "$dev" 2>/dev/null || true
         mnt=$(findmnt -n -o TARGET "$dev")
         xdg-open "$mnt/Musique" >/dev/null 2>&1 || true
-        echo "Disque ZIPOD ouvert : $mnt"
+        echo "Disque IPOD ouvert : $mnt"
         ;;
     eject)
         dev=$(attached)

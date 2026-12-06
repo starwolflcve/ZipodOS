@@ -1,5 +1,5 @@
 /*
- * zipod-ui : écrans d'accueil, de musique, de jeux, de réglages et mode disque.
+ * ipod-ui : écrans d'accueil, de musique, de jeux, de réglages et mode disque.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -14,7 +14,7 @@
 
 #include "ui.h"
 
-#define MEDIA "/media/zipod"
+#define MEDIA "/media/ipod"
 
 static const char *jours[] = { "dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi" };
 static const char *mois[] = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet",
@@ -444,7 +444,7 @@ void games_open(void)
         lv_obj_set_style_text_font(l, font[F_TITLE], 0);
         lv_obj_set_style_margin_top(l, S(48), 0);
         lv_obj_t *note = list_note(c, "Les jeux se copieront dans le dossier Jeux du disque "
-                                      "ZIPOD, comme la musique.");
+                                      "IPOD, comme la musique.");
         lv_obj_set_style_text_align(note, LV_TEXT_ALIGN_CENTER, 0);
     }
     nav_push(scr);
@@ -559,7 +559,7 @@ void settings_open(void)
     list_row(c, "Mise en veille", NULL, b, on_autosleep, NULL);
 
     list_section(c, "Informations");
-    char pretty[128] = "ZipodOS";
+    char pretty[128] = "ipodOS";
     FILE *f = fopen("/etc/os-release", "r");
     while (f && fgets(b, sizeof b, f))
         if (!strncmp(b, "PRETTY_NAME=", 12)) {
@@ -593,7 +593,7 @@ static void disk_done(lv_event_t *e)
 {
     (void)e;
     diskmode_active = 0;
-    int r = system("zipod-storage disk off >/dev/null 2>&1");
+    int r = system("ipod-storage disk off >/dev/null 2>&1");
     (void)r;
     zm_cmd("scan");
     library_load();
@@ -603,7 +603,7 @@ static void disk_done(lv_event_t *e)
 void diskmode_open(void)
 {
     char err[512] = "";
-    FILE *p = popen("zipod-storage disk on 2>&1", "r");
+    FILE *p = popen("ipod-storage disk on 2>&1", "r");
     size_t n = p ? fread(err, 1, sizeof err - 1, p) : 0;
     err[n] = 0;
     int st = p ? pclose(p) : -1;
@@ -614,8 +614,8 @@ void diskmode_open(void)
         list_section(c, "Indisponible");
         list_note(c, strstr(err, "USB") ?
                   "Cet appareil n'a pas de port USB utilisable pour l'instant.\n\n"
-                  "Sous QEMU, éteignez ZipodOS puis lancez sur l'ordinateur :\n"
-                  "./scripts/zipod-disk.sh open" : err);
+                  "Sous QEMU, éteignez ipodOS puis lancez sur l'ordinateur :\n"
+                  "./scripts/ipod-disk.sh open" : err);
         nav_push(scr);
         return;
     }

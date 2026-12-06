@@ -1,13 +1,13 @@
 #!/bin/sh
-# zipod-selftest : vérifie que les commandes système de ZipodOS fonctionnent.
-# Lancé à la main, ou automatiquement par « make test » (paramètre zipod.selftest).
+# ipod-selftest : vérifie que les commandes système de ipodOS fonctionnent.
+# Lancé à la main, ou automatiquement par « make test » (paramètre ipod.selftest).
 # Les tests marqués « internet » ne comptent pas comme échecs sans connexion.
 
 export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 [ -f /etc/TZ ] && export TZ="$(cat /etc/TZ)"
 export TERM=${TERM:-linux}
 
-W=/tmp/zipod-selftest.$$
+W=/tmp/ipod-selftest.$$
 mkdir -p "$W"
 pass=0 fail=0 warn=0
 
@@ -34,12 +34,12 @@ w() {
     fi
 }
 
-echo "ZipodOS selftest - $(date)"
+echo "ipodOS selftest - $(date)"
 
 section "Système"
-t "uname"                     'uname -a | grep -q zipod'
-t "os-release"                'grep -q "^NAME=\"ZipodOS\"" /etc/os-release'
-t "hostname"                  '[ "$(hostname)" = zipod ]'
+t "uname"                     'uname -a | grep -q ipod'
+t "os-release"                'grep -q "^NAME=\"ipodOS\"" /etc/os-release'
+t "hostname"                  '[ "$(hostname)" = ipod ]'
 t "uptime"                    'uptime | grep -q "load average"'
 t "date + fuseau horaire"     'date | grep -qE "CES?T"'
 t "horloge matérielle"        'hwclock -r'
@@ -48,7 +48,7 @@ t "noyau : config"            'zcat /proc/config.gz | grep -q CONFIG_ARM=y'
 t "processeur"                'grep -q ARMv7 /proc/cpuinfo && [ "$(nproc)" -ge 1 ]'
 t "mémoire : free"            'free | grep -q Mem:'
 t "modules : lsmod"           'lsmod'
-t "sysctl"                    'sysctl kernel.hostname | grep -q zipod'
+t "sysctl"                    'sysctl kernel.hostname | grep -q ipod'
 
 section "Processus"
 t "ps"                        'ps | grep -q "init"'
@@ -92,20 +92,20 @@ t "file"                      'file /bin/busybox | grep -q "ELF 32-bit LSB.*ARM"
 section "Recherche"
 t "find -name"                'find / -xdev -name os-release | grep -q /etc/os-release'
 t "find -type / -size"        'find /etc -type f -size -100k | grep -q passwd'
-t "find -exec"                'find /etc -name hostname -exec cat {} \; | grep -q zipod'
-t "grep -r"                   'grep -rl ZipodOS /etc | grep -q os-release'
+t "find -exec"                'find /etc -name hostname -exec cat {} \; | grep -q ipod'
+t "grep -r"                   'grep -rl ipodOS /etc | grep -q os-release'
 t "grep -E / -i / -n"         'grep -Ein "^name=" /etc/os-release | grep -q "^1:"'
 t "which / command -v"        'which find && command -v grep'
 t "updatedb + locate"         'updatedb && locate os-release | grep -q /etc/os-release'
 t "locate -i -b"              'locate -i -b OS-RELEASE | grep -q os-release'
-t "xargs"                     'echo /etc/hostname | xargs cat | grep -q zipod'
+t "xargs"                     'echo /etc/hostname | xargs cat | grep -q ipod'
 
 section "Traitement de texte"
 t "sed / awk"                 'echo "a b c" | sed s/b/X/ | awk "{print \$2}" | grep -qx X'
 t "sort / uniq / wc"          '[ "$(printf "b\na\nb\n" | sort | uniq | wc -l)" -eq 2 ]'
 t "cut / tr / head / tail"    '[ "$(echo a:b:c | cut -d: -f2 | tr b B | head -1 | tail -1)" = B ]'
 t "diff / patch"              'echo a > x; echo b > y; diff -u x y > p; patch x < p && cmp x y'
-t "less / more (sans tty)"    'less /etc/hostname | grep -q zipod && more /etc/hostname | grep -q zipod'
+t "less / more (sans tty)"    'less /etc/hostname | grep -q ipod && more /etc/hostname | grep -q ipod'
 t "nano"                      'nano --version | grep -q "GNU nano"'
 t "vi"                        'command -v vi'
 t "bc"                        '[ "$(echo "6*7" | bc)" = 42 ]'
@@ -123,7 +123,7 @@ t "mount / fstab"             'mount | grep -q " /proc " && mount | grep -q " /d
 t "lsblk"                     'lsblk | grep -q NAME'
 t "blkid / fdisk"             'command -v blkid && fdisk -l >/dev/null 2>&1; true'
 t "mkfs.ext4 + mount loop"    'dd if=/dev/zero of=img bs=1M count=16 2>/dev/null && mkfs.ext4 -q img && mkdir m && mount -o loop img m && echo ok > m/f && umount m && mount -o loop,ro img m && grep -q ok m/f && umount m'
-t "e2fsck / tune2fs"          'e2fsck -fn img && tune2fs -L zipod img >/dev/null && e2label img | grep -qx zipod'
+t "e2fsck / tune2fs"          'e2fsck -fn img && tune2fs -L ipod img >/dev/null && e2label img | grep -qx ipod'
 t "resize2fs"                 'dd if=/dev/zero bs=1M count=8 2>/dev/null >> img && e2fsck -fp img && resize2fs img && e2fsck -fn img'
 t "image FAT (loop)"          'dd if=/dev/zero of=vfat bs=1M count=8 2>/dev/null && mkfs.vfat vfat >/dev/null && mkdir v && mount -o loop vfat v && echo ok > v/f && umount v'
 t "sync"                      'sync'
@@ -140,18 +140,18 @@ zmusic status | awk -F= '$1 == "elapsed" && $2 > 0.5 { ok = 1 } END { exit !ok }
 EOS
 chmod +x "$W/joue"
 t "carte son"                 '[ -c /dev/snd/pcmC0D0p ] && grep -q . /proc/asound/cards'
-if blkid | grep -q 'LABEL="ZIPOD"'; then
-    t "stockage ZIPOD (FAT32)" 'grep -q " /media/zipod vfat " /proc/mounts && [ -d /media/zipod/Musique ]'
+if blkid | grep -q 'LABEL="IPOD"'; then
+    t "stockage IPOD (FAT32)" 'grep -q " /media/ipod vfat " /proc/mounts && [ -d /media/ipod/Musique ]'
 else
-    echo "  (pas de disque ZIPOD : musique en RAM)"
+    echo "  (pas de disque IPOD : musique en RAM)"
 fi
 t "service zmusic"            'i=0; until zmusic status >/dev/null 2>&1 || [ $i -gt 10 ]; do sleep 1; i=$((i+1)); done; zmusic status | grep -q "^state="'
-t "ajout + scan"              'mkdir -p /media/zipod/Musique/Test && cp /usr/share/zipod/test.wav "/media/zipod/Musique/Test/Son de test.wav" && zmusic scan | grep -q "^ok [1-9]"'
+t "ajout + scan"              'mkdir -p /media/ipod/Musique/Test && cp /usr/share/ipod/test.wav "/media/ipod/Musique/Test/Son de test.wav" && zmusic scan | grep -q "^ok [1-9]"'
 t "lecture WAV"               './joue "Son de test"'
 if zmusic list | grep -q "Premier démarrage"; then
-    t "lecture MP3 + étiquettes" './joue "ZipodOS - Premier démarrage (Démo)"'
-    t "lecture FLAC + étiquettes" './joue "ZipodOS - Mode disque (Démo)"'
-    t "lecture OGG + étiquettes" './joue "ZipodOS - Batterie pleine (Démo)"'
+    t "lecture MP3 + étiquettes" './joue "ipodOS - Premier démarrage (Démo)"'
+    t "lecture FLAC + étiquettes" './joue "ipodOS - Mode disque (Démo)"'
+    t "lecture OGG + étiquettes" './joue "ipodOS - Batterie pleine (Démo)"'
     t "avance / recul (seek)"  'zmusic seek 10 >/dev/null && sleep 1 && zmusic status | awk -F= '"'"'$1 == "elapsed" && $2 >= 10 { ok = 1 } END { exit !ok }'"'"''
 fi
 t "pause / reprise"           'zmusic pause >/dev/null && zmusic status | grep -q "^state=paused" && zmusic play >/dev/null && zmusic status | grep -q "^state=playing"'
@@ -161,11 +161,11 @@ t "aléatoire / répétition"    'zmusic shuffle on | grep -qx shuffle=1 && zmus
 t "arrêt"                     'zmusic stop >/dev/null && zmusic status | grep -q "^state=stopped"'
 
 section "Interface graphique"
-t "zipod-ui + polices"        '[ -x /usr/bin/zipod-ui ] && [ -s /usr/share/fonts/Inter-Regular.ttf ] && [ -s /usr/share/fonts/Inter-SemiBold.ttf ]'
+t "ipod-ui + polices"        '[ -x /usr/bin/ipod-ui ] && [ -s /usr/share/fonts/Inter-Regular.ttf ] && [ -s /usr/share/fonts/Inter-SemiBold.ttf ]'
 t "écran 640x1136"            '[ -c /dev/fb0 ] && [ "$(cat /sys/class/graphics/fb0/virtual_size)" = "640,1136" ]'
 t "tactile (pointeur absolu)" 'grep -q "^B: ABS=" /proc/bus/input/devices'
 t "boutons (clavier)"         'grep -q "Handlers=.*kbd" /proc/bus/input/devices'
-t "lancement de l'interface"  'zipod-ui >/dev/null 2>&1 & p=$!; sleep 5; kill -0 $p && kill $p'
+t "lancement de l'interface"  'ipod-ui >/dev/null 2>&1 & p=$!; sleep 5; kill -0 $p && kill $p'
 
 section "Réseau"
 if [ -e /sys/class/net/eth0 ]; then

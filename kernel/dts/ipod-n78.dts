@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * ZipodOS — device tree de l'iPod touch 5e génération (N78AP)
+ * ipodOS — device tree de l'iPod touch 5e génération (N78AP)
  * SoC : Apple A5 (S5L8942X), 2x Cortex-A9, 512 Mo de LPDDR2
  *
  * ÉTAT : SQUELETTE. Les adresses marquées TODO sont à relever dans le

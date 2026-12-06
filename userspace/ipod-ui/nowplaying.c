@@ -1,5 +1,5 @@
 /*
- * zipod-ui : écran « En écoute » (pochette, titre, progression, commandes,
+ * ipod-ui : écran « En écoute » (pochette, titre, progression, commandes,
  * volume, aléatoire et répétition).
  */
 #define _GNU_SOURCE

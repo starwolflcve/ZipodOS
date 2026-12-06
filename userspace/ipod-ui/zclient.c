@@ -1,5 +1,5 @@
 /*
- * zipod-ui : client du service de musique zmusic (socket /run/zmusic.sock).
+ * ipod-ui : client du service de musique zmusic (socket /run/zmusic.sock).
  * Le protocole est celui de la commande zmusic : une ligne envoyée, une
  * réponse texte (voir userspace/zmusic/zmusic.c).
  */

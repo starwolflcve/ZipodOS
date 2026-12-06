@@ -1,5 +1,5 @@
 /*
- * Configuration de LVGL pour ZipodOS (iPod touch 5).
+ * Configuration de LVGL pour ipodOS (iPod touch 5).
  * Seules les options qui diffèrent des valeurs par défaut sont ici
  * (lv_conf_internal.h complète le reste).
  */

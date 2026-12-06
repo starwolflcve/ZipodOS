@@ -1,19 +1,19 @@
 #!/bin/sh
 # Écran de l'appareil (tty1), lancé et relancé par init après le splash.
 #
-# Normalement : l'interface graphique zipod-ui. Si elle est absente, ou si le
-# noyau a reçu zipod.noui, un shell texte à la place (comme avant l'interface).
+# Normalement : l'interface graphique ipod-ui. Si elle est absente, ou si le
+# noyau a reçu ipod.noui, un shell texte à la place (comme avant l'interface).
 # Le shell reste toujours disponible sur la console série (et par USB).
 
 export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 [ -f /etc/TZ ] && export TZ="$(cat /etc/TZ)"
 
 # Pas d'écran pendant l'autotest automatique
-grep -qw zipod.selftest /proc/cmdline && exec sleep 2147483647
+grep -qw ipod.selftest /proc/cmdline && exec sleep 2147483647
 
-if [ -x /usr/bin/zipod-ui ] && [ -c /dev/fb0 ] && ! grep -qw zipod.noui /proc/cmdline; then
+if [ -x /usr/bin/ipod-ui ] && [ -c /dev/fb0 ] && ! grep -qw ipod.noui /proc/cmdline; then
     sleep 1                  # laisser le splash visible un instant
-    exec /usr/bin/zipod-ui
+    exec /usr/bin/ipod-ui
 fi
 
 # --- Repli : shell texte à l'écran -------------------------------------------

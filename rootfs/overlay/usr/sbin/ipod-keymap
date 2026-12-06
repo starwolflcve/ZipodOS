@@ -1,5 +1,5 @@
 #!/bin/sh
-# zipod-keymap [disposition] : change la disposition du clavier de l'écran.
+# ipod-keymap [disposition] : change la disposition du clavier de l'écran.
 # Sans argument : affiche la disposition actuelle et celles disponibles.
 #   mac-fr  AZERTY, clavier Mac (par défaut)
 #   fr      AZERTY, clavier PC
@@ -18,7 +18,7 @@ if [ -z "$1" ]; then
 fi
 
 if [ ! -f "$D/$1.bmap" ]; then
-    echo "zipod-keymap : disposition inconnue : $1 (voir zipod-keymap sans argument)" >&2
+    echo "ipod-keymap : disposition inconnue : $1 (voir ipod-keymap sans argument)" >&2
     exit 1
 fi
 

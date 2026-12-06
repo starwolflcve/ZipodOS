@@ -1,5 +1,5 @@
 /*
- * zipod-ui : thème, polices, navigation et éléments communs.
+ * ipod-ui : thème, polices, navigation et éléments communs.
  */
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -313,8 +313,8 @@ void statusbar_update(void)
     struct tm tm;
     localtime_r(&now, &tm);
     lv_label_set_text_fmt(sb_time, "%02d:%02d", tm.tm_hour, tm.tm_min);
-    lv_label_set_text(sb_left, player.state == 1 ? LV_SYMBOL_PLAY "  ZipodOS" :
-                               player.state == 2 ? LV_SYMBOL_PAUSE "  ZipodOS" : "ZipodOS");
+    lv_label_set_text(sb_left, player.state == 1 ? LV_SYMBOL_PLAY "  ipodOS" :
+                               player.state == 2 ? LV_SYMBOL_PAUSE "  ipodOS" : "ipodOS");
     int charging = 0, bat = hal_battery(&charging);
     if (bat < 0) {
         lv_label_set_text(sb_right, "");

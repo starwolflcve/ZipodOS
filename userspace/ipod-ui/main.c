@@ -1,5 +1,5 @@
 /*
- * zipod-ui : point d'entrée et couche matérielle (écran, tactile, boutons,
+ * ipod-ui : point d'entrée et couche matérielle (écran, tactile, boutons,
  * veille, rétroéclairage, batterie).
  *
  * Correspondance des boutons de l'iPod touch 5 :
@@ -266,7 +266,7 @@ int main(int argc, char **argv)
 {
     const char *fbdev = argc > 1 ? argv[1] : "/dev/fb0";
     if (access(fbdev, R_OK | W_OK)) {
-        fprintf(stderr, "zipod-ui : pas d'écran (%s)\n", fbdev);
+        fprintf(stderr, "ipod-ui : pas d'écran (%s)\n", fbdev);
         return 1;
     }
     tty_graphics();

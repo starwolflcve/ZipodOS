@@ -1,5 +1,5 @@
 /*
- * zipod-ui — interface graphique de ZipodOS.
+ * ipod-ui — interface graphique de ipodOS.
  *
  * Pensée pour l'iPod touch 5 (voir docs/INTERFACE.md) :
  *  - écran 640x1136 à 326 ppp : toutes les tailles sont en pixels de l'iPod,
@@ -9,8 +9,8 @@
  *    volume + et volume - ;
  *  - rendu logiciel (pas de pilote GPU libre).
  */
-#ifndef ZIPOD_UI_H
-#define ZIPOD_UI_H
+#ifndef IPOD_UI_H
+#define IPOD_UI_H
 
 #include "lvgl.h"
 
@@ -23,7 +23,7 @@ extern int ui_scale_pct;                 /* 100 sur l'iPod */
 #define ROW_H      S(104)                /* ligne de liste */
 #define MARGIN     S(32)
 
-/* ---- Couleurs (thème « nuit violette » de ZipodOS) ----------------------- */
+/* ---- Couleurs (thème « nuit violette » de ipodOS) ----------------------- */
 #define COL_BG        0x0E0B1F
 #define COL_BG2       0x22144A
 #define COL_SURFACE   0x17122E
