@@ -1,8 +1,8 @@
-# Commandes disponibles dans ZipodOS
+# Commandes disponibles dans ipodOS
 
-ZipodOS fournit environ 400 commandes Linux standard via **BusyBox**. Il y
+ipodOS fournit environ 400 commandes Linux standard via **BusyBox**. Il y
 ajoute de vrais outils compilés pour ARM et quelques scripts de compatibilité.
-`zipod-selftest` vérifie l'ensemble (102 tests), et `make test` le lance dans
+`ipod-selftest` vérifie l'ensemble (102 tests), et `make test` le lance dans
 QEMU.
 
 ## Gestion du système
@@ -16,7 +16,7 @@ QEMU.
 | Utilisateurs | `id`, `whoami`, `adduser`, `deluser`, `addgroup`, `delgroup`, `passwd`, `chpasswd`, `su`, **`sudo`** |
 | Date et heure | `date`, `hwclock`, fuseau horaire dans `/etc/TZ` (Europe/Paris par défaut) |
 | Noyau | `sysctl`, `lsmod`, `zcat /proc/config.gz` (configuration du noyau) |
-| Clavier | `zipod-keymap` (mac-fr, fr, us) |
+| Clavier | `ipod-keymap` (mac-fr, fr, us) |
 | Arrêt | `poweroff`, `reboot`, `halt` |
 
 ## Fichiers et recherche
@@ -43,14 +43,14 @@ QEMU.
 | Réglages | **`zmusic volume 60`**, `shuffle on/off`, `repeat off/all/one` |
 | État | **`zmusic status`** |
 | Après une copie | **`zmusic scan`** |
-| Stockage | **`zipod-storage status`**, `zipod-storage disk on/off` (mode disque USB, sur l'iPod) |
+| Stockage | **`ipod-storage status`**, `ipod-storage disk on/off` (mode disque USB, sur l'iPod) |
 
 ## Interface graphique
 
 | Besoin | Commandes |
 |---|---|
-| Relancer l'interface | `killall zipod-ui` (init la relance aussitôt) |
-| Shell à l'écran au lieu de l'interface | paramètre kernel `zipod.noui` |
+| Relancer l'interface | `killall ipod-ui` (init la relance aussitôt) |
+| Shell à l'écran au lieu de l'interface | paramètre kernel `ipod.noui` |
 
 L'interface elle-même est décrite dans [INTERFACE.md](INTERFACE.md).
 
@@ -81,9 +81,9 @@ Les commandes en **gras** ne viennent pas de BusyBox :
 
 - **Vrais outils** compilés pour ARM : `htop`, `nano`, `xz`, `mkfs.ext4`,
   `e2fsck`, `tune2fs`, `resize2fs`.
-- **Programmes de ZipodOS** : `zmusic` (lecteur de musique), `zipod-storage`
-  (stockage de la musique), `zipod-keymap` (clavier).
-- **Versions légères** écrites pour ZipodOS (scripts dans `/usr/local/bin`) :
+- **Programmes d'ipodOS** : `zmusic` (lecteur de musique), `ipod-storage`
+  (stockage de la musique), `ipod-keymap` (clavier).
+- **Versions légères** écrites pour ipodOS (scripts dans `/usr/local/bin`) :
   `file`, `lsblk`, `locate`/`updatedb`, `sudo`, `ss`, `man`. Elles couvrent les
   usages courants, mais pas toutes les options des versions GNU.
 
@@ -92,7 +92,7 @@ D'autres différences tiennent au fonctionnement du système :
 - Pas de pages de manuel complètes : `man` affiche l'aide intégrée.
 - Le système tourne **en RAM** : tout changement (fichiers, utilisateurs,
   disposition du clavier…) est perdu au redémarrage, sauf ce qui est dans
-  `/media/zipod` (musique, jeux). Pour un changement
+  `/media/ipod` (musique, jeux). Pour un changement
   permanent, modifier `rootfs/overlay/` puis recompiler.
 - Pas de gestionnaire de paquets : les logiciels s'ajoutent au build
   (`scripts/build-extras.sh`).

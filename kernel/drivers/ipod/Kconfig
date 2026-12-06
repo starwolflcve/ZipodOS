@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-2.0
+# Pilotes propres à ipodOS (iPod touch 5, Apple A5 / S5L8942X).
+# Copiés dans l'arbre du noyau par scripts/build-kernel.sh.
+
+menu "ipodOS : iPod touch 5 (Apple A5)"
+
+config IPOD_AIC
+	bool "Contrôleur d'interruptions AIC et timer de l'Apple A5"
+	depends on ARM && OF && !SMP && !THUMB2_KERNEL
+	select IRQ_DOMAIN
+	select GENERIC_IRQ_MULTI_HANDLER
+	select TIMER_OF
+	select FIQ
+	help
+	  L'AIC d'Apple remplace le GIC d'ARM sur l'A5 et contient le timer
+	  du système. Sans lui, le noyau ne reçoit aucune interruption et se
+	  fige au démarrage. Un seul cœur pour l'instant (pas de SMP).
+
+endmenu

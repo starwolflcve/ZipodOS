@@ -1,10 +1,12 @@
-# ZipodOS — build principal
+# ipodOS — build principal
 #
 #   make                  -> kernel + initramfs pour $(TARGET) (qemu par défaut)
 #   make TARGET=n78       -> image pour l'iPod touch 5 (expérimental)
 #   make run-qemu         -> lance l'image QEMU
 #   make disk             -> disque de musique de QEMU (créé une seule fois)
 #   make test             -> autotest des commandes système dans QEMU
+#   make devicetree       -> DeviceTree Apple de l'iPod en texte (sur l'hôte)
+#   make sim              -> simulateur sur l'ordinateur, sans QEMU (sur l'hôte)
 #
 # Le build doit tourner sous Linux : sur macOS, utiliser ./scripts/docker.sh make
 
@@ -15,10 +17,10 @@ BUILD ?= $(TOP)/build
 OUT   ?= $(TOP)/out
 JOBS  ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
-export TOP BUILD OUT TARGET KERNEL_VERSION BUSYBOX_VERSION CROSS_COMPILE JOBS ZIPOD_VERSION
+export TOP BUILD OUT TARGET KERNEL_VERSION BUSYBOX_VERSION CROSS_COMPILE JOBS IPOD_VERSION
 export NCURSES_VERSION NANO_VERSION HTOP_VERSION XZ_VERSION E2FSPROGS_VERSION LVGL_VERSION INTER_VERSION
 
-.PHONY: all busybox extras lvgl userspace rootfs kernel disk run-qemu test clean distclean help
+.PHONY: all busybox extras lvgl userspace rootfs kernel disk run-qemu test devicetree sim clean distclean help
 
 ifeq ($(TARGET),qemu)
 all: kernel disk
@@ -53,13 +55,24 @@ disk:
 run-qemu:
 	scripts/run-qemu.sh
 
-# Démarre l'image QEMU, lance zipod-selftest et échoue si un test échoue
+# Démarre l'image QEMU, lance ipod-selftest et échoue si un test échoue
 test:
 	scripts/test-qemu.sh
 
-# Le disque de musique (out/qemu/zipod-disk.img) n'est jamais supprimé : il
-# contient la musique copiée. L'effacer à la main pour repartir de zéro.
-KEEP := ! -name zipod-disk.img
+# DeviceTree Apple de l'iPod touch 5, en texte dans out/devicetree/
+# (à lancer sur l'hôte : curl, openssl, python3 ; voir docs/DEVICETREE-N78.md)
+devicetree:
+	scripts/extract-devicetree.sh
+
+# Simulateur : l'interface et zmusic compilés pour l'ordinateur, avec SDL3
+# (à lancer sur l'hôte, pas dans Docker ; MUSIQUE=dossier pour sa musique)
+sim:
+	MUSIQUE="$(MUSIQUE)" scripts/sim.sh
+
+# Le disque de musique de QEMU (out/qemu/ipod-disk.img) et l'iPod simulé
+# (out/sim : musique, réglages, captures) ne sont jamais supprimés. Les
+# effacer à la main pour repartir de zéro.
+KEEP := ! -name ipod-disk.img ! -path '$(OUT)/sim/*'
 
 clean:
 	rm -rf $(BUILD)/rootfs $(BUILD)/kernel-* $(BUILD)/userspace
@@ -71,4 +84,4 @@ distclean:
 	-find $(OUT) -type f $(KEEP) -delete 2>/dev/null
 
 help:
-	@sed -n '3,10p' Makefile
+	@sed -n '3,12p' Makefile

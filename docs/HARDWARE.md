@@ -15,40 +15,36 @@
 La liste complète des composants, et ce qu'ils imposent à l'interface, est
 dans [INTERFACE.md](INTERFACE.md).
 
-## État des drivers dans ZipodOS
+## État des drivers dans ipodOS
 
-Les drivers marqués « à identifier » demandent d'abord de relever l'adresse
-MMIO et le type du bloc dans le DeviceTree Apple (voir plus bas).
+Les adresses, interruptions, broches et puces viennent du DeviceTree Apple
+(iOS 9.3.5). Le détail est dans [DEVICETREE-N78.md](DEVICETREE-N78.md).
 
-| Bloc | Driver Linux envisagé | État |
-|---|---|---|
-| CPU Cortex-A9 | natif ARMv7 | OK (testé sous QEMU) |
-| Contrôleur d'interruptions | GIC (`arm,cortex-a9-gic`) ou AIC Apple | à identifier : **bloquant** |
-| Timer | TWD/global timer A9, ou timer Apple | à identifier : **bloquant** |
-| Framebuffer | `simple-framebuffer` (laissé allumé par iBoot) | adresse à confirmer |
-| UART | `samsung_tty` (lignée S5L) | à identifier |
-| USB OTG | `dwc2` (Synopsys DesignWare) | à identifier |
-| Démarrage du 2e cœur | `enable-method` à écrire | plus tard (`maxcpus=1`) |
-| Boutons (power, volume, home) | `gpio-keys` | à faire |
-| Écran tactile | contrôleur SPI, firmware chargé par l'OS | à faire (difficile) |
-| NAND | FTL Apple propriétaire | à faire (difficile) : **requis pour garder la musique** ; en attendant, système et musique en RAM |
-| Codec audio | I2S + codec Cirrus Logic/Apple sur I2C, à identifier | à faire : **requis pour la musique** (prise casque, haut-parleur) |
-| Wi-Fi/Bluetooth | Broadcom (`brcmfmac` en SDIO, à confirmer) | à faire |
-| PMIC / batterie | Dialog (I2C) | à faire |
-| GPU | aucun driver libre | probablement jamais |
+| Bloc | Ce que dit le DeviceTree Apple | Pilote Linux | État |
+|---|---|---|---|
+| CPU Cortex-A9 | 2 cœurs ; le 2e démarre par le PMGR | natif ARMv7 | OK (testé sous QEMU) ; sur l'iPod, noyau sans SMP (un seul cœur) en attendant le démarrage du 2e cœur |
+| Contrôleur d'interruptions | **AIC Apple** (`aic,1`) à `0x3F200000`, pas un GIC | `kernel/drivers/ipod/irq-ipod-aic.c` | **écrit, à valider sur l'appareil** ([BRINGUP-AIC.md](BRINGUP-AIC.md)) |
+| Timer | compteur et décompteur dans l'AIC (d'après XNU) ; le PMGR est aussi déclaré « timer » | même pilote que l'AIC | **écrit, à valider sur l'appareil** |
+| Framebuffer | adresse remplie par iBoot au démarrage | `simple-framebuffer` | `zboot` doit recopier l'adresse |
+| UART | `uart-1,samsung`, `0x32600000`… | `samsung_tty` (`apple,s5l-uart`) | horloges à décrire |
+| USB (mode appareil) | `0x36100000`, interruption 0x0B | `dwc2` probable | à confirmer sur l'appareil |
+| Contrôleur GPIO | `gpio,s5l8940x`, `0x3FA00000`, 28 ports | à écrire | requis pour les boutons et le tactile |
+| Boutons (power, volume, home) | port 0, broches 0 à 3 | `gpio-keys` | nœud complet dans le DTS, gestion complète dans `ipod-ui` ; attend le pilote GPIO |
+| Écran tactile | `multi-touch,n78` sur SPI1, firmware chargé par l'OS | à écrire (difficile) | `ipod-ui` prêt pour le multipoint (testé sous QEMU) |
+| Rétroéclairage | allumage par le PMU, réglage par le bloc DWI | à écrire | réglage déjà prévu dans `ipod-ui` |
+| NAND | `fmi,s5l8940x`, FTL Apple propriétaire | à écrire (difficile) | **requis pour garder la musique** ; en attendant, tout est en RAM |
+| Codec audio | **Cirrus Logic CS42L81** (SPI2 + I2S0), ampli **CS35L19** (I2C0) | à écrire | **requis pour la musique** |
+| PMU / batterie | **Dialog D1881** (I2C0, `0x74`), batterie 1080 mAh | à écrire | |
+| Wi-Fi / Bluetooth | Wi-Fi en **USB HSIC** (pas SDIO), Bluetooth sur UART3 | à étudier | |
+| Accéléromètre, gyroscope | I2C2 : `0x1D` et `0x6A` (ST probable) | `st_accel` / `st_gyro` probables | pour les jeux |
+| GPU | PowerVR SGX543MP2, `0x35100000` | aucun pilote libre | probablement jamais |
 
-## Trouver les adresses : le DeviceTree Apple
+## Le DeviceTree Apple
 
-Chaque IPSW iOS contient un `DeviceTree.n78ap.img3` qui décrit tout le matériel :
-nœuds, `compatible`, adresses (`reg`) et interruptions. Il joue le même rôle
-que le `.dts` Linux, dans un format binaire propre à Apple.
+Chaque firmware iOS contient un `DeviceTree.n78ap.img3` qui décrit tout le
+matériel : nœuds, `compatible`, adresses (`reg`) et interruptions. Il joue le
+même rôle que le `.dts` Linux, dans un format binaire propre à Apple.
 
-1. Télécharger l'IPSW iOS 6 à 9 de l'iPod touch 5 (N78AP).
-2. Extraire `Firmware/all_flash/.../DeviceTree.n78ap.img3`.
-3. Le déchiffrer si besoin (clés publiées pour la plupart des versions sur
-   The Apple Wiki) avec un outil img3 (xpwntool, img3tool…).
-4. Le convertir en texte avec un parseur de DeviceTree Apple, puis reporter les
-   blocs utiles dans `kernel/dts/zipod-n78.dts`.
-
-Le point de départ : les nœuds `arm-io` (adresse de base des périphériques),
-`aic`/`interrupt-controller`, `timer`, `uart0` et `usb-complex`/`otgphy`.
+`make devicetree` le télécharge chez Apple, le déchiffre et le convertit en
+texte dans `out/devicetree/`. La méthode et le résumé sont dans
+[DEVICETREE-N78.md](DEVICETREE-N78.md).

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Démarrage de ZipodOS (lancé une fois par init)
+# Démarrage d'ipodOS (lancé une fois par init)
 
 export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 [ -f /etc/TZ ] && export TZ="$(cat /etc/TZ)"
@@ -23,7 +23,7 @@ dmesg -n 3
 
 # --- Identité, clavier -------------------------------------------------------
 hostname -F /etc/hostname
-/usr/sbin/zipod-keymap "$(cat /etc/keymap)" >/dev/null
+/usr/sbin/ipod-keymap "$(cat /etc/keymap)" >/dev/null
 
 # --- Services ----------------------------------------------------------------
 syslogd -C256              # journal en mémoire : logread
@@ -33,7 +33,7 @@ crond                      # tâches planifiées : crontab -e
 [ -c /dev/fb0 ] && /usr/bin/zsplash "demarrage"
 
 # --- Musique -----------------------------------------------------------------
-/usr/sbin/zipod-storage mount          # partition ZIPOD -> /media/zipod
+/usr/sbin/ipod-storage mount          # partition IPOD -> /media/ipod
 zmusic daemon </dev/null >/dev/null 2>&1 &
 
 # --- Réseau ------------------------------------------------------------------
@@ -42,17 +42,17 @@ if [ -e /sys/class/net/eth0 ]; then
     # DHCP en tâche de fond : le démarrage n'attend pas le réseau
     udhcpc -i eth0 -b -S -s /usr/share/udhcpc/default.script >/dev/null 2>&1
 fi
-/usr/sbin/zipod-usb-gadget
+/usr/sbin/ipod-usb-gadget
 
-logger -t zipod "ZipodOS démarré"
+logger -t ipod "ipodOS démarré"
 
 . /etc/os-release
 echo
 echo "  Bienvenue sur $PRETTY_NAME ($(uname -r), $(uname -m))"
 echo
 
-# Autotest automatique (paramètre noyau zipod.selftest), puis extinction.
+# Autotest automatique (paramètre noyau ipod.selftest), puis extinction.
 # En tâche de fond : init doit avoir fini rcS pour traiter poweroff.
-if grep -qw zipod.selftest /proc/cmdline; then
-    ( /usr/local/bin/zipod-selftest; poweroff ) </dev/null &
+if grep -qw ipod.selftest /proc/cmdline; then
+    ( /usr/local/bin/ipod-selftest; poweroff ) </dev/null &
 fi

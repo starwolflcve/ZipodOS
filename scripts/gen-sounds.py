@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sons générés pour ZipodOS (aucun fichier audio tiers dans le dépôt).
+"""Sons générés pour ipodOS (aucun fichier audio tiers dans le dépôt).
 
   gen-sounds.py test FICHIER.wav   son de test : 3 s à 440 Hz
   gen-sounds.py demo DOSSIER       3 morceaux de démo originaux (WAV 44,1 kHz)

@@ -1,9 +1,9 @@
 #!/bin/sh
-# Arrêt de ZipodOS (lancé par init avant poweroff/reboot)
+# Arrêt d'ipodOS (lancé par init avant poweroff/reboot)
 
-logger -t zipod "Arrêt du système"
+logger -t ipod "Arrêt du système"
 killall zmusic 2>/dev/null
-/usr/sbin/zipod-storage umount
+/usr/sbin/ipod-storage umount
 killall udhcpc crond klogd syslogd 2>/dev/null
 sync
 swapoff -a 2>/dev/null

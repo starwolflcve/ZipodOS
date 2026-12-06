@@ -1,6 +1,6 @@
 #!/bin/sh
 # ss : affiche les connexions réseau (sockets).
-# Version légère de ZipodOS, basée sur netstat de BusyBox. Options courantes :
+# Version légère d'ipodOS, basée sur netstat de BusyBox. Options courantes :
 #   -t TCP   -u UDP   -x Unix   -l en écoute   -a toutes   -n numérique
 #   -p processus   -s résumé        exemple : ss -tulpn
 

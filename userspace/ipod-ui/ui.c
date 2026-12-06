@@ -42,13 +42,26 @@ static const lv_font_t *ttf(void *data, size_t len, int px, const lv_font_t *ico
     return f;
 }
 
+/* Police d'icônes Montserrat la plus proche de S(px) : elle n'existe qu'en
+ * quelques tailles fixes, il faut donc la choisir selon l'échelle de l'écran. */
+static const lv_font_t *icon_font(int px)
+{
+    static const lv_font_t *const all[] = { &lv_font_montserrat_14, &lv_font_montserrat_16,
+        &lv_font_montserrat_20, &lv_font_montserrat_24, &lv_font_montserrat_32,
+        &lv_font_montserrat_48 };
+    static const int size[] = { 14, 16, 20, 24, 32, 48 };
+    int want = S(px), best = 0;
+    for (int i = 0; i < 6; i++)
+        if (abs(size[i] - want) < abs(size[best] - want)) best = i;
+    return all[best];
+}
+
 void fonts_init(void)
 {
     size_t lr = 0, lb = 0;
-    void *reg = load_file("/usr/share/fonts/Inter-Regular.ttf", &lr);
-    void *bold = load_file("/usr/share/fonts/Inter-SemiBold.ttf", &lb);
-    const lv_font_t *i24 = &lv_font_montserrat_24, *i32 = &lv_font_montserrat_32,
-                    *i48 = &lv_font_montserrat_48;
+    void *reg = load_file(IPOD_ROOT "/usr/share/fonts/Inter-Regular.ttf", &lr);
+    void *bold = load_file(IPOD_ROOT "/usr/share/fonts/Inter-SemiBold.ttf", &lb);
+    const lv_font_t *i24 = icon_font(24), *i32 = icon_font(32), *i48 = icon_font(48);
     font[F_SMALL]  = ttf(bold, lb, 24, i24);   /* barre d'état, étiquettes d'icônes */
     font[F_SUB]    = ttf(reg, lr, 26, i24);    /* sous-titres de liste */
     font[F_BODY]   = ttf(reg, lr, 34, i32);    /* texte courant (17 pt) */
@@ -342,7 +355,7 @@ void toast(const char *text)
 {
     if (!toast_box) {
         toast_box = lv_label_create(lv_layer_top());
-        lv_obj_set_style_bg_color(toast_box, lv_color_hex(0x2B2350), 0);
+        lv_obj_set_style_bg_color(toast_box, lv_color_hex(COL_PRESSED), 0);
         lv_obj_set_style_bg_opa(toast_box, LV_OPA_90, 0);
         lv_obj_set_style_radius(toast_box, S(24), 0);
         lv_obj_set_style_pad_hor(toast_box, S(36), 0);

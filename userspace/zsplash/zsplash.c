@@ -1,5 +1,5 @@
 /*
- * zsplash — écran de démarrage de ZipodOS, dessiné directement sur /dev/fb0.
+ * zsplash — écran de démarrage d'ipodOS, dessiné directement sur /dev/fb0.
  *
  *   zsplash [message]
  *
@@ -141,11 +141,11 @@ static void logo(int cx, int cy, int size)
 			if (dx * dx + dy * dy > r * r)
 				continue;
 			int t = 255 * (i + j) / (2 * size);
-			pixel(x0 + i, y0 + j, rgb(120 + t / 2, 60, 255 - t / 3));
+			pixel(x0 + i, y0 + j, rgb(212 - t / 2, 241 - t / 3, 252 - t / 8)); /* glacier */
 		}
 	}
 
-	uint32_t w = rgb(255, 255, 255);
+	uint32_t w = rgb(10, 31, 68); /* lettre bleu marine */
 	int m = size / 4, th = size / 9;
 	int zx = x0 + m, zy = y0 + m, zs = size - 2 * m;
 
@@ -181,14 +181,14 @@ int main(int argc, char **argv)
 	if (unit < 1)
 		unit = 1;
 
-	/* Fond : dégradé vertical nuit -> violet */
+	/* Fond : dégradé vertical bleu marine */
 	for (int y = 0; y < H; y++)
-		rect(0, y, W, 1, rgb(10 + 30 * y / H, 8 + 12 * y / H, 30 + 60 * y / H));
+		rect(0, y, W, 1, rgb(8 + 11 * y / H, 24 + 27 * y / H, 51 + 51 * y / H));
 
 	logo(W / 2, H * 2 / 5, unit * 24);
-	text_centered("ZipodOS", H * 2 / 5 + unit * 16, unit, rgb(255, 255, 255));
+	text_centered("ipodOS", H * 2 / 5 + unit * 16, unit, rgb(255, 255, 255));
 	text_centered(msg, H * 2 / 5 + unit * 26, unit / 2 ? unit / 2 : 1,
-		      rgb(180, 170, 220));
+		      rgb(159, 186, 214));
 
 	munmap(fb, fi.smem_len);
 	close(fd);

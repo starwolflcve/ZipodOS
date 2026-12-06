@@ -8,7 +8,7 @@ set -euo pipefail
 DL="$BUILD/dl"
 mkdir -p "$DL" "$OUT"
 
-log() { printf '\033[1;35m[zipod]\033[0m %s\n' "$*"; }
+log() { printf '\033[1;35m[ipod]\033[0m %s\n' "$*"; }
 
 # fetch_extract URL DOSSIER_ATTENDU : télécharge (avec cache) et extrait dans $BUILD
 fetch_extract() {

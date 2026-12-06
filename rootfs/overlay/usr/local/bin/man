@@ -1,5 +1,5 @@
 #!/bin/sh
-# man : ZipodOS n'embarque pas les pages de manuel (trop lourdes pour la RAM) ;
+# man : ipodOS n'embarque pas les pages de manuel (trop lourdes pour la RAM) ;
 # man affiche à la place l'aide intégrée de la commande.
 
 case $1 in
@@ -23,7 +23,7 @@ else
 fi
 
 {
-    echo "$(echo "$cmd" | tr a-z A-Z)(1)        Aide intégrée (ZipodOS n'a pas de pages de manuel)"
+    echo "$(echo "$cmd" | tr a-z A-Z)(1)        Aide intégrée (ipodOS n'a pas de pages de manuel)"
     echo
     echo "$help"
 } | ${PAGER:-less}

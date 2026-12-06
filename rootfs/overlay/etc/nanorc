@@ -1,4 +1,4 @@
-# Configuration de nano pour ZipodOS
+# Configuration de nano pour ipodOS
 include "/usr/share/nano/*.nanorc"
 set linenumbers
 set constantshow

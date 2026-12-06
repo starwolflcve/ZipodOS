@@ -7,6 +7,13 @@ source "$(dirname "$0")/lib.sh"
 fetch_extract "https://github.com/lvgl/lvgl/archive/refs/tags/v$LVGL_VERSION.tar.gz" \
     "$BUILD/lvgl-$LVGL_VERSION"
 
+# Correctif du pilote tactile de LVGL 9.2 : un contact multipoint n'était
+# reconnu que si son identifiant de suivi valait 0. Les vrais contrôleurs
+# numérotent les contacts 1, 2, 3… ; tout identifiant positif = doigt posé.
+# (Idempotent : sans effet si déjà appliqué.)
+sed -i 's/else if(in.value == 0) dsc->state = LV_INDEV_STATE_PRESSED;/else if(in.value >= 0) dsc->state = LV_INDEV_STATE_PRESSED;/' \
+    "$BUILD/lvgl-$LVGL_VERSION/src/drivers/evdev/lv_evdev.c"
+
 fonts="$BUILD/fonts"
 if [ ! -f "$fonts/Inter-SemiBold.ttf" ]; then
     zip="$DL/Inter-$INTER_VERSION.zip"

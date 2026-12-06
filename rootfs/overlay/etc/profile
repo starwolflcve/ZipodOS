@@ -1,4 +1,4 @@
-# /etc/profile — environnement des shells de ZipodOS
+# /etc/profile — environnement des shells d'ipodOS
 
 export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 export HOME=${HOME:-/root}

@@ -3,11 +3,13 @@
  * ipodOS — device tree de l'iPod touch 5e génération (N78AP)
  * SoC : Apple A5 (S5L8942X), 2x Cortex-A9, 512 Mo de LPDDR2
  *
- * ÉTAT : SQUELETTE. Les adresses marquées TODO sont à relever dans le
- * DeviceTree Apple de l'IPSW (DeviceTree.n78ap) : voir docs/HARDWARE.md.
+ * ÉTAT : SQUELETTE. Les adresses des périphériques viennent du DeviceTree
+ * Apple (iOS 9.3.5, voir docs/DEVICETREE-N78.md). Le framebuffer et la taille
+ * de la RAM sont remplis par iBoot au démarrage : le shim zboot devra les
+ * recopier ici.
  *
- * Sans contrôleur d'interruptions ni timer décrits ici, le kernel s'arrêtera
- * pendant le boot (pas de tick). Avec le framebuffer correctement renseigné,
+ * Sans pilote pour le contrôleur d'interruptions (AIC) ni timer, le kernel
+ * s'arrêtera pendant le boot (pas de tick). Avec le framebuffer correctement renseigné,
  * on voit cependant les premiers messages à l'écran : c'est le premier jalon.
  */
 
@@ -18,14 +20,15 @@
 	compatible = "apple,n78", "apple,s5l8942x";
 	#address-cells = <1>;
 	#size-cells = <1>;
+	interrupt-parent = <&aic>;
 
 	chosen {
 		#address-cells = <1>;
 		#size-cells = <1>;
 		ranges;
 
-		/* maxcpus=1 : le démarrage du 2e cœur (enable-method) reste à écrire */
-		bootargs = "console=tty0 loglevel=8 maxcpus=1 rdinit=/init";
+		/* Noyau sans SMP pour l'instant : le 2e cœur reste à l'arrêt. */
+		bootargs = "console=tty0 loglevel=8 rdinit=/init";
 
 		/*
 		 * Framebuffer laissé allumé par iBoot. Base, stride et format doivent
@@ -84,24 +87,175 @@
 		ranges;
 
 		/*
-		 * TODO, par ordre de priorité :
+		 * Adresses relevées dans le DeviceTree Apple (iOS 9.3.5) : voir
+		 * docs/DEVICETREE-N78.md. Les périphériques sont dans la plage
+		 * « arm-io » qui commence à 0x30000000.
 		 *
-		 * 1. Contrôleur d'interruptions. Le Cortex-A9 MPCore prévoit un GIC,
-		 *    mais Apple peut utiliser son propre contrôleur : vérifier dans
-		 *    le DeviceTree Apple (nœud "aic"/"interrupt-controller").
-		 *
-		 * 2. Timer : timers privés/globaux du Cortex-A9
-		 *    ("arm,cortex-a9-twd-timer", "arm,cortex-a9-global-timer")
-		 *    s'ils sont exposés, sinon le timer Apple.
-		 *
-		 * 3. UART (lignée Samsung) — console de debug via câble Lightning :
-		 *    serial@XXXXXXXX {
-		 *        compatible = "apple,s5l-uart";
-		 *        reg = <0xXXXXXXXX 0x4000>;
-		 *        interrupts = <...>;
-		 *    };
-		 *
-		 * 4. USB OTG : compatible "snps,dwc2", dr_mode = "peripheral".
+		 * Les nœuds sans pilote Linux sont désactivés : ils documentent le
+		 * matériel et seront activés au fur et à mesure des pilotes.
 		 */
+
+		/*
+		 * Contrôleur d'interruptions maison d'Apple (« aic,1 »), pas un GIC.
+		 * Il contient aussi le timer du système (compteur 64 bits et
+		 * décompteur). Pilote : kernel/drivers/ipod/irq-ipod-aic.c, à
+		 * valider sur l'appareil (docs/BRINGUP-AIC.md).
+		 *
+		 * clock-frequency : fréquence du compteur. 24 MHz supposés ; la
+		 * vraie valeur est « timebase-frequency » du DeviceTree Apple, que
+		 * le shim zboot devra recopier ici.
+		 */
+		aic: interrupt-controller@3f200000 {
+			compatible = "apple,s5l8940x-aic";
+			reg = <0x3f200000 0x10000>;
+			interrupt-controller;
+			#interrupt-cells = <1>;
+			#address-cells = <0>;
+			clock-frequency = <24000000>;
+		};
+
+		/* Gestion d'énergie (horloges, alimentations) ; contient le timer Apple. */
+		pmgr: power-management@3f100000 {
+			compatible = "apple,s5l8940x-pmgr";
+			reg = <0x3f100000 0x7000>;
+			status = "disabled";
+		};
+
+		watchdog@3f103020 {
+			compatible = "apple,s5l8940x-wdt";
+			reg = <0x3f103020 0x10>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x04>;
+			status = "disabled";
+		};
+
+		/*
+		 * Contrôleur GPIO (28 ports de 8 broches). Numéro de broche Linux
+		 * envisagé : port * 8 + broche. Les boutons et le tactile en dépendent.
+		 */
+		gpio: gpio@3fa00000 {
+			compatible = "apple,s5l8940x-gpio";
+			reg = <0x3fa00000 0x1000>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x77>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			#address-cells = <0>;
+			status = "disabled";
+		};
+
+		/* UART de la lignée Samsung (« uart-1,samsung ») ; UART3 = Bluetooth. */
+		serial@32600000 {
+			compatible = "apple,s5l-uart";
+			reg = <0x32600000 0x1000>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x16>;
+			status = "disabled";	/* horloges à décrire */
+		};
+
+		serial@32800000 {
+			compatible = "apple,s5l-uart";
+			reg = <0x32800000 0x1000>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x18>;
+			status = "disabled";
+		};
+
+		/* SPI1 : contrôleur tactile (« multi-touch,n78 »), voir la doc. */
+		spi@32100000 {
+			compatible = "apple,s5l8940x-spi";
+			reg = <0x32100000 0x1000>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x1d>;
+			status = "disabled";
+		};
+
+		/* SPI2 : commande du codec audio Cirrus Logic CS42L81. */
+		spi@32200000 {
+			compatible = "apple,s5l8940x-spi";
+			reg = <0x32200000 0x1000>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x1e>;
+			status = "disabled";
+		};
+
+		/* I2C0 : PMU Dialog D1881 (0x74), ampli CS35L19 (0x40), Tristar (0x1a). */
+		i2c@33200000 {
+			compatible = "apple,s5l8940x-i2c";
+			reg = <0x33200000 0x1000>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x12>;
+			status = "disabled";
+		};
+
+		/* I2C2 : accéléromètre (0x1d) et gyroscope (0x6a). */
+		i2c@33400000 {
+			compatible = "apple,s5l8940x-i2c";
+			reg = <0x33400000 0x1000>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x14>;
+			status = "disabled";
+		};
+
+		/*
+		 * USB en mode appareil (shell et mode disque depuis l'ordinateur).
+		 * De la lignée Synopsys DesignWare d'après openiBoot : à confirmer
+		 * avant d'utiliser dwc2.
+		 */
+		usb@36100000 {
+			compatible = "snps,dwc2";
+			reg = <0x36100000 0x10000>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x0b>;
+			dr_mode = "peripheral";
+			status = "disabled";
+		};
+
+		/* I2S0 : données audio du codec CS42L81. */
+		i2s@34190000 {
+			compatible = "apple,s5l8940x-i2s";
+			reg = <0x34190000 0x1000>;
+			interrupt-parent = <&aic>;
+			interrupts = <0x63>;
+			status = "disabled";
+		};
+	};
+
+	/*
+	 * Boutons physiques. Codes de touches : ceux qu'attend ipod-ui.
+	 * Broches : nœud « buttons » du DeviceTree Apple (port 0, broches 0 à 3).
+	 * Le niveau actif n'y est pas indiqué : actif bas supposé, à vérifier.
+	 * Désactivé tant que le contrôleur GPIO n'a pas de pilote.
+	 */
+	gpio-keys {
+		compatible = "gpio-keys";
+		status = "disabled";
+
+		home {
+			label = "Bouton principal";
+			linux,code = <172>;		/* KEY_HOMEPAGE */
+			gpios = <&gpio 0 1>;		/* port 0, broche 0 ; 1 = actif bas */
+		};
+
+		power {
+			label = "Marche/veille";
+			linux,code = <116>;		/* KEY_POWER */
+			wakeup-source;
+			gpios = <&gpio 1 1>;		/* port 0, broche 1 ; 1 = actif bas */
+		};
+
+		volume-up {
+			label = "Volume +";
+			linux,code = <115>;		/* KEY_VOLUMEUP */
+			gpios = <&gpio 2 1>;		/* port 0, broche 2 ; 1 = actif bas */
+		};
+
+		volume-down {
+			label = "Volume -";
+			linux,code = <114>;		/* KEY_VOLUMEDOWN */
+			gpios = <&gpio 3 1>;		/* port 0, broche 3 ; 1 = actif bas */
+		};
 	};
 };

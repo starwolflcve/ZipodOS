@@ -1,6 +1,6 @@
 #!/bin/sh
 # file : identifie le type d'un fichier.
-# Version légère de ZipodOS : reconnaît les formats courants par leurs
+# Version légère d'ipodOS : reconnaît les formats courants par leurs
 # premiers octets, sans la base libmagic (~8 Mo, trop lourde pour la RAM).
 
 usage() { echo "Usage: file [-b] FICHIER..." >&2; exit 1; }

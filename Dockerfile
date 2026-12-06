@@ -1,4 +1,4 @@
-# Environnement de build ZipodOS (Linux requis pour compiler le kernel).
+# Environnement de build ipodOS (Linux requis pour compiler le kernel).
 FROM debian:bookworm
 
 # kbd + console-data : génération des dispositions clavier (AZERTY…) pour BusyBox
@@ -12,4 +12,4 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
         dosfstools mtools lame flac vorbis-tools \
     && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /zipod
+WORKDIR /ipod

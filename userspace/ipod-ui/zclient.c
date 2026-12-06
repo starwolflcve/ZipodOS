@@ -15,7 +15,10 @@
 
 #include "ui.h"
 
-#define ZMUSIC_SOCK "/run/zmusic.sock"
+#define ZMUSIC_SOCK IPOD_ROOT "/run/zmusic.sock"
+#ifndef SOCK_CLOEXEC                     /* macOS (simulateur) */
+#define SOCK_CLOEXEC 0
+#endif
 
 struct song *songs;
 int nsongs;
@@ -177,7 +180,7 @@ void play_list(const int *idx, int n, int pos)
 /* ---- Tri « humain » : sans casse ni accents (É = e) --------------------- */
 static int fold(const unsigned char **p)
 {
-    static const char map[64] =
+    static const char map[65] =
         "aaaaaaaceeeeiiiidnooooo*ouuuuyts"
         "aaaaaaaceeeeiiiidnooooo/ouuuuyty";
     unsigned c = *(*p)++;

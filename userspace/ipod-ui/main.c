@@ -1,24 +1,19 @@
 /*
- * ipod-ui : point d'entrée et couche matérielle (écran, tactile, boutons,
- * veille, rétroéclairage, batterie).
+ * ipod-ui : point d'entrée et comportement des boutons, de la veille et de
+ * l'extinction. Le matériel (écran, tactile, boutons, rétroéclairage,
+ * batterie) est dans la couche matérielle : hal-linux.c sur l'iPod,
+ * userspace/sim/hal-sim.c dans le simulateur.
  *
- * Correspondance des boutons de l'iPod touch 5 :
- *   bouton principal  KEY_HOMEPAGE   (QEMU : Échap)
- *   marche/veille     KEY_POWER      (QEMU : P)
- *   volume +/-        KEY_VOLUMEUP / KEY_VOLUMEDOWN (QEMU : flèches haut/bas)
- *   lecture/pause     KEY_PLAYPAUSE  (QEMU : espace) — télécommande du casque
+ * Boutons de l'iPod touch 5 :
+ *   bouton principal  1 appui : accueil (ou réveil) ; 2 appuis rapides : En écoute
+ *   marche/veille     appui court : veille/réveil ; maintenu 2 s : éteindre
+ *   volume +/-        volume de la musique
+ *   lecture/pause     télécommande du casque (et morceau précédent/suivant)
  */
 #define _GNU_SOURCE
-#include <dirent.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <linux/input.h>
-#include <linux/kd.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -27,11 +22,7 @@
 int ui_scale_pct = 100;
 int autosleep_min = 5;
 
-static lv_display_t *disp;
-static lv_indev_t *touch;
-static int keyfd[8], nkeyfd;
 static int sleeping;
-static int tty = -1;
 
 /* ---- Horloge pour LVGL --------------------------------------------------- */
 static uint32_t tick_ms(void)
@@ -41,70 +32,7 @@ static uint32_t tick_ms(void)
     return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-/* ---- Console texte : la mettre en mode graphique pendant l'interface ---- */
-static void tty_restore(void)
-{
-    if (tty >= 0) {
-        ioctl(tty, KDSETMODE, KD_TEXT);
-        ioctl(tty, KDSKBMODE, K_UNICODE);
-    }
-}
-
-static void on_signal(int sig)
-{
-    tty_restore();
-    signal(sig, SIG_DFL);
-    raise(sig);
-}
-
-static void tty_graphics(void)
-{
-    tty = isatty(0) ? 0 : open("/dev/tty1", O_RDWR | O_CLOEXEC);
-    if (tty < 0) return;
-    ioctl(tty, KDSETMODE, KD_GRAPHICS);   /* plus de texte ni de curseur à l'écran */
-    ioctl(tty, KDSKBMODE, K_OFF);         /* les touches ne vont plus au shell */
-    atexit(tty_restore);
-    signal(SIGTERM, on_signal);
-    signal(SIGINT, on_signal);
-    signal(SIGSEGV, on_signal);
-    signal(SIGABRT, on_signal);
-}
-
-/* ---- Périphériques d'entrée ---------------------------------------------- */
-#define BIT(arr, b) ((arr)[(b) / (8 * sizeof(long))] >> ((b) % (8 * sizeof(long))) & 1)
-
-static void inputs_init(void)
-{
-    DIR *d = opendir("/dev/input");
-    struct dirent *e;
-    if (!d) return;
-    while ((e = readdir(d))) {
-        if (strncmp(e->d_name, "event", 5)) continue;
-        char path[300];
-        snprintf(path, sizeof path, "/dev/input/%s", e->d_name);
-        int fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-        if (fd < 0) continue;
-        unsigned long ev[1] = { 0 }, abs[(ABS_MAX + 1) / (8 * sizeof(long)) + 1] = { 0 },
-                      key[(KEY_MAX + 1) / (8 * sizeof(long)) + 1] = { 0 };
-        ioctl(fd, EVIOCGBIT(0, sizeof ev), ev);
-        ioctl(fd, EVIOCGBIT(EV_ABS, sizeof abs), abs);
-        ioctl(fd, EVIOCGBIT(EV_KEY, sizeof key), key);
-        if (BIT(ev, EV_ABS) && BIT(abs, ABS_X) && !touch) {
-            /* écran tactile (ou tablette virtio sous QEMU) */
-            close(fd);
-            touch = lv_evdev_create(LV_INDEV_TYPE_POINTER, path);
-            continue;
-        }
-        if (BIT(ev, EV_KEY) && (BIT(key, KEY_ESC) || BIT(key, KEY_POWER) ||
-                                BIT(key, KEY_HOMEPAGE) || BIT(key, KEY_VOLUMEUP)) && nkeyfd < 8) {
-            keyfd[nkeyfd++] = fd;         /* boutons physiques / clavier */
-            continue;
-        }
-        close(fd);
-    }
-    closedir(d);
-}
-
+/* ---- Boutons -------------------------------------------------------------- */
 static void volume_step(int delta)
 {
     char buf[32];
@@ -116,46 +44,70 @@ static void volume_step(int delta)
     toast(t);
 }
 
-static void on_key(int code, int value)
+/* Bouton marche/veille : l'action dépend de la durée d'appui, comme sur
+ * l'iPod. Appui court : veille/réveil. Maintenu 2 s : proposer d'éteindre. */
+#define POWER_HOLD_MS 2000
+static uint32_t power_down_at;            /* 0 = bouton relâché */
+static int power_fired;
+static uint32_t home_last;                /* dernier appui sur le bouton principal */
+
+static void power_timer(lv_timer_t *t)
 {
+    (void)t;
+    if (power_down_at && !power_fired && tick_ms() - power_down_at >= POWER_HOLD_MS) {
+        power_fired = 1;
+        if (sleeping) hal_sleep(0);
+        power_menu_open();
+    }
+}
+
+void hw_key(enum hw_key k, int value)
+{
+    if (k == HK_POWER) {
+        if (value == 1) { power_down_at = tick_ms(); power_fired = 0; }
+        else if (value == 0 && power_down_at) {
+            power_down_at = 0;
+            if (!power_fired) {
+                if (power_menu_active()) power_menu_close();
+                else hal_sleep(!sleeping);
+            }
+        }
+        return;
+    }
     if (value == 0) return;                      /* relâchement */
     int repeat = value == 2;
-    switch (code) {
-    case KEY_POWER: case KEY_P: case KEY_SLEEP:
-        if (!repeat) hal_sleep(!sleeping);
-        break;
-    case KEY_HOMEPAGE: case KEY_ESC: case KEY_HOME:
+    switch (k) {
+    case HK_HOME:
         if (repeat) break;
-        if (sleeping) hal_sleep(0);
-        else nav_home();
+        if (sleeping) { hal_sleep(0); home_last = 0; break; }
+        if (power_menu_active()) { power_menu_close(); break; }
+        if (home_last && tick_ms() - home_last < 450) {
+            nowplaying_open();                   /* double appui : En écoute */
+            home_last = 0;
+        } else {
+            nav_home();
+            home_last = tick_ms();
+        }
         break;
-    case KEY_VOLUMEUP: case KEY_UP: case KEY_KPPLUS:
+    case HK_VOLUP:
         volume_step(+5);
         break;
-    case KEY_VOLUMEDOWN: case KEY_DOWN: case KEY_KPMINUS:
+    case HK_VOLDOWN:
         volume_step(-5);
         break;
-    case KEY_PLAYPAUSE: case KEY_SPACE:
+    case HK_PLAYPAUSE:
         if (!repeat) { zm_cmd("toggle"); player_poll(); }
         break;
-    case KEY_NEXTSONG: case KEY_RIGHT:
+    case HK_NEXT:
         if (!repeat && !sleeping) { zm_cmd("next"); player_poll(); }
         break;
-    case KEY_PREVIOUSSONG: case KEY_LEFT:
+    case HK_PREV:
         if (!repeat && !sleeping) { zm_cmd("prev"); player_poll(); }
+        break;
+    default:
         break;
     }
     if (!sleeping) lv_display_trigger_activity(NULL);
-}
-
-static void keys_timer(lv_timer_t *t)
-{
-    (void)t;
-    for (int i = 0; i < nkeyfd; i++) {
-        struct input_event ev;
-        while (read(keyfd[i], &ev, sizeof ev) == sizeof ev)
-            if (ev.type == EV_KEY) on_key(ev.code, ev.value);
-    }
 }
 
 /* ---- Veille : écran éteint, la musique continue (comme un iPod) ---------
@@ -170,11 +122,11 @@ void hal_sleep(int on)
         saved = hal_brightness_get();
         if (saved >= 0) hal_brightness_set(0);
         lv_obj_remove_flag(lv_layer_sys(), LV_OBJ_FLAG_HIDDEN);   /* écran noir */
-        if (touch) lv_indev_enable(touch, false);
+        hal_touch_enable(0);
     } else {
         lv_obj_add_flag(lv_layer_sys(), LV_OBJ_FLAG_HIDDEN);
         if (saved > 0) hal_brightness_set(saved);
-        if (touch) lv_indev_enable(touch, true);
+        hal_touch_enable(1);
         lv_display_trigger_activity(NULL);
         lv_obj_invalidate(lv_screen_active());
     }
@@ -190,97 +142,31 @@ static void autosleep_timer(lv_timer_t *t)
         hal_sleep(1);
 }
 
-/* ---- Rétroéclairage et batterie (sysfs ; absents sous QEMU) ------------- */
-static int read_int(const char *path)
+/* Journal de LVGL vers stderr, sans un faux message de Tiny TTF (LVGL 9.2) :
+ * « cache not allocated » signale seulement un symbole absent de la police
+ * Inter, que la police d'icônes dessine juste après. */
+static void log_cb(lv_log_level_t level, const char *buf)
 {
-    FILE *f = fopen(path, "r");
-    int v = -1;
-    if (f) { if (fscanf(f, "%d", &v) != 1) v = -1; fclose(f); }
-    return v;
-}
-
-static int first_entry(const char *dir, char *out, size_t n)
-{
-    DIR *d = opendir(dir);
-    struct dirent *e;
-    int ok = 0;
-    if (!d) return 0;
-    while ((e = readdir(d)))
-        if (e->d_name[0] != '.') { snprintf(out, n, "%s/%s", dir, e->d_name); ok = 1; break; }
-    closedir(d);
-    return ok;
-}
-
-int hal_brightness_get(void)
-{
-    char bl[300], p[340];
-    if (!first_entry("/sys/class/backlight", bl, sizeof bl)) return -1;
-    snprintf(p, sizeof p, "%s/max_brightness", bl);
-    int max = read_int(p);
-    snprintf(p, sizeof p, "%s/brightness", bl);
-    int cur = read_int(p);
-    return max > 0 && cur >= 0 ? cur * 100 / max : -1;
-}
-
-void hal_brightness_set(int pct)
-{
-    char bl[300], p[340];
-    if (!first_entry("/sys/class/backlight", bl, sizeof bl)) return;
-    snprintf(p, sizeof p, "%s/max_brightness", bl);
-    int max = read_int(p);
-    snprintf(p, sizeof p, "%s/brightness", bl);
-    FILE *f = fopen(p, "w");
-    if (f) { fprintf(f, "%d\n", max * pct / 100); fclose(f); }
-}
-
-int hal_battery(int *charging)
-{
-    DIR *d = opendir("/sys/class/power_supply");
-    struct dirent *e;
-    int cap = -1;
-    if (!d) return -1;
-    while ((e = readdir(d))) {
-        char p[300], type[32] = "";
-        snprintf(p, sizeof p, "/sys/class/power_supply/%s/type", e->d_name);
-        FILE *f = fopen(p, "r");
-        if (!f) continue;
-        if (!fgets(type, sizeof type, f)) type[0] = 0;
-        fclose(f);
-        if (strncmp(type, "Battery", 7)) continue;
-        snprintf(p, sizeof p, "/sys/class/power_supply/%s/capacity", e->d_name);
-        cap = read_int(p);
-        snprintf(p, sizeof p, "/sys/class/power_supply/%s/status", e->d_name);
-        if ((f = fopen(p, "r"))) {
-            char st[32] = "";
-            if (fgets(st, sizeof st, f) && charging) *charging = !strncmp(st, "Charging", 8);
-            fclose(f);
-        }
-        break;
-    }
-    closedir(d);
-    return cap;
+    (void)level;
+    if (!strstr(buf, "cache not allocated")) fputs(buf, stderr);
 }
 
 /* ---- Programme principal -------------------------------------------------- */
 int main(int argc, char **argv)
 {
-    const char *fbdev = argc > 1 ? argv[1] : "/dev/fb0";
-    if (access(fbdev, R_OK | W_OK)) {
-        fprintf(stderr, "ipod-ui : pas d'écran (%s)\n", fbdev);
-        return 1;
-    }
-    tty_graphics();
-
     lv_init();
+    lv_log_register_print_cb(log_cb);
     lv_tick_set_cb(tick_ms);
-    disp = lv_linux_fbdev_create();
-    lv_linux_fbdev_set_file(disp, fbdev);
+    lv_display_t *disp = hal_init(argc, argv);
+    if (!disp) return 1;
     int32_t w = lv_display_get_horizontal_resolution(disp);
     ui_scale_pct = w * 100 / 640;            /* 100 % sur l'iPod (640 px de large) */
     if (ui_scale_pct < 40) ui_scale_pct = 40;
+    /* thème LVGL aux couleurs d'ipodOS, pour les éléments non stylés à la main */
+    lv_display_set_theme(disp, lv_theme_default_init(disp, lv_color_hex(COL_ACCENT),
+                                                     lv_color_hex(COL_ACCENT2), true, LV_FONT_DEFAULT));
 
-    inputs_init();
-    lv_timer_create(keys_timer, 20, NULL);
+    lv_timer_create(power_timer, 20, NULL);
     lv_timer_create(autosleep_timer, 1000, NULL);
 
     /* couche système : voile noir affiché pendant la veille */

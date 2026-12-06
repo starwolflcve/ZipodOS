@@ -1,5 +1,5 @@
 /*
- * Décodeurs audio de ZipodOS : MP3, FLAC, WAV, OGG Vorbis.
+ * Décodeurs audio d'ipodOS : MP3, FLAC, WAV, OGG Vorbis.
  * Tous produisent des échantillons 16 bits entrelacés.
  */
 #define _DEFAULT_SOURCE

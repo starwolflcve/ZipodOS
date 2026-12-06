@@ -14,7 +14,7 @@ if [ ! -f "$obj/.config" ]; then
     # Binaire statique ; 'tc' ne compile plus avec les en-têtes kernel récents.
     sed -i -e 's/^# CONFIG_STATIC is not set/CONFIG_STATIC=y/' \
            -e 's/^CONFIG_TC=y/# CONFIG_TC is not set/' "$obj/.config"
-    yes "" | make -C "$obj" ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" oldconfig >/dev/null
+    { yes "" || true; } | make -C "$obj" ARCH=arm CROSS_COMPILE="$CROSS_COMPILE" oldconfig >/dev/null
 fi
 
 log "Compilation de BusyBox"

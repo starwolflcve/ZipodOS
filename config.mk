@@ -1,4 +1,4 @@
-# ZipodOS — configuration globale du build
+# ipodOS — configuration globale du build
 
 # Cible : qemu (simulateur : machine virt, écran 640x1136) ou n78 (iPod touch 5e gen.)
 TARGET          ?= qemu
@@ -21,4 +21,4 @@ INTER_VERSION   ?= 4.1
 # Toolchain ARMv7 hard-float
 CROSS_COMPILE   ?= arm-linux-gnueabihf-
 
-ZIPOD_VERSION   ?= 0.1
+IPOD_VERSION   ?= 0.1

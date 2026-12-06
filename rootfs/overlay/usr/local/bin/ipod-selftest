@@ -1,5 +1,5 @@
 #!/bin/sh
-# ipod-selftest : vérifie que les commandes système de ipodOS fonctionnent.
+# ipod-selftest : vérifie que les commandes système d'ipodOS fonctionnent.
 # Lancé à la main, ou automatiquement par « make test » (paramètre ipod.selftest).
 # Les tests marqués « internet » ne comptent pas comme échecs sans connexion.
 
@@ -161,7 +161,7 @@ t "aléatoire / répétition"    'zmusic shuffle on | grep -qx shuffle=1 && zmus
 t "arrêt"                     'zmusic stop >/dev/null && zmusic status | grep -q "^state=stopped"'
 
 section "Interface graphique"
-t "ipod-ui + polices"        '[ -x /usr/bin/ipod-ui ] && [ -s /usr/share/fonts/Inter-Regular.ttf ] && [ -s /usr/share/fonts/Inter-SemiBold.ttf ]'
+t "ipod-ui + polices"         '[ -x /usr/bin/ipod-ui ] && [ -s /usr/share/fonts/Inter-Regular.ttf ] && [ -s /usr/share/fonts/Inter-SemiBold.ttf ]'
 t "écran 640x1136"            '[ -c /dev/fb0 ] && [ "$(cat /sys/class/graphics/fb0/virtual_size)" = "640,1136" ]'
 t "tactile (pointeur absolu)" 'grep -q "^B: ABS=" /proc/bus/input/devices'
 t "boutons (clavier)"         'grep -q "Handlers=.*kbd" /proc/bus/input/devices'

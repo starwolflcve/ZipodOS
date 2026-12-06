@@ -1,9 +1,15 @@
 #ifndef ZMUSIC_H
 #define ZMUSIC_H
 
-#define ZMUSIC_SOCK    "/run/zmusic.sock"
-#define ZMUSIC_ROOT    "/media/zipod/Musique"
-#define ZMUSIC_STATE   "/media/zipod/.zipod/zmusic.state"
+/* Racine du système de fichiers : "" sur l'iPod, "." dans le simulateur
+ * (userspace/sim), qui tourne dans out/sim/. */
+#ifndef IPOD_ROOT
+#define IPOD_ROOT ""
+#endif
+#define ZMUSIC_SOCK    IPOD_ROOT "/run/zmusic.sock"
+#define ZMUSIC_ROOT    IPOD_ROOT "/media/ipod/Musique"
+#define ZMUSIC_DATA    IPOD_ROOT "/media/ipod/.ipod"
+#define ZMUSIC_STATE   ZMUSIC_DATA "/zmusic.state"
 
 struct track {
     char path[512];
@@ -28,7 +34,10 @@ int dec_seek(struct decoder *d, unsigned long frame, int channels);
 void dec_close(struct decoder *d);
 void read_tags(const char *path, struct track *t);
 
+/* Sortie audio : pcm.c (ALSA) sur l'iPod, userspace/sim/pcm-sdl.c dans le
+ * simulateur. pcm_init() est appelé une fois, au démarrage du service. */
 struct pcm;
+int pcm_init(void);
 /* Ouvre la sortie audio en stéréo 16 bits ; *rate peut être ajusté. */
 struct pcm *pcm_open(unsigned *rate);
 int pcm_write(struct pcm *p, const short *buf, unsigned long frames);

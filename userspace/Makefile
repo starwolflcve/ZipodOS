@@ -1,4 +1,4 @@
-# Programmes ZipodOS (liés en statique : pas de libc dans l'initramfs)
+# Programmes ipodOS (liés en statique : pas de libc dans l'initramfs)
 CROSS_COMPILE ?= arm-linux-gnueabihf-
 CC     := $(CROSS_COMPILE)gcc
 AR     := $(CROSS_COMPILE)ar
@@ -7,7 +7,7 @@ OUT    ?= build
 # Sources de LVGL (téléchargées par scripts/build-lvgl.sh)
 LVGL_DIR ?=
 
-all: $(OUT)/zsplash $(OUT)/zmusic $(if $(LVGL_DIR),$(OUT)/zipod-ui)
+all: $(OUT)/zsplash $(OUT)/zmusic $(if $(LVGL_DIR),$(OUT)/ipod-ui)
 
 $(OUT)/zsplash: zsplash/zsplash.c
 	@mkdir -p $(OUT)
@@ -28,9 +28,9 @@ $(OUT)/zmusic: $(ZMUSIC_SRC) zmusic/zmusic.h $(OUT)/zmusic-decoder.o $(OUT)/stb_
 	$(CC) -O2 -Wall -Wextra -std=gnu99 -static -pthread -o $@ $(ZMUSIC_SRC) $(OUT)/zmusic-decoder.o $(OUT)/stb_vorbis.o -lm
 	$(CROSS_COMPILE)strip $@
 
-# ---- zipod-ui : interface graphique (LVGL) ----------------------------------
+# ---- ipod-ui : interface graphique (LVGL) ----------------------------------
 ifneq ($(LVGL_DIR),)
-UI_DIR      := zipod-ui
+UI_DIR      := ipod-ui
 UI_SRC      := $(wildcard $(UI_DIR)/*.c)
 LVGL_SRC    := $(shell find $(LVGL_DIR)/src -name '*.c')
 LVGL_OBJ    := $(patsubst $(LVGL_DIR)/%.c,$(OUT)/lvgl/%.o,$(LVGL_SRC))
@@ -47,7 +47,7 @@ $(OUT)/liblvgl.a: $(LVGL_OBJ)
 	@echo "  AR      liblvgl.a ($(words $(LVGL_OBJ)) fichiers)"
 	@$(AR) rcs $@ $(LVGL_OBJ)
 
-$(OUT)/zipod-ui: $(UI_SRC) $(UI_DIR)/ui.h $(UI_DIR)/lv_conf.h $(OUT)/liblvgl.a
+$(OUT)/ipod-ui: $(UI_SRC) $(UI_DIR)/ui.h $(UI_DIR)/lv_conf.h $(OUT)/liblvgl.a
 	$(CC) $(LVGL_CFLAGS) -Wall -Wextra -static -o $@ $(UI_SRC) $(OUT)/liblvgl.a -lm -Wl,--gc-sections
 	$(CROSS_COMPILE)strip $@
 endif

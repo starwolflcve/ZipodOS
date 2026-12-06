@@ -1,6 +1,6 @@
 
-  ZipodOS - shell root
+  ipodOS - shell root
   Essaie : uname -a, cat /etc/os-release, zsplash "bonjour", poweroff
   Musique : zmusic list, zmusic play 0, zmusic status, zmusic --help
-  Clavier : zipod-keymap (mac-fr par defaut, fr pour un clavier PC)
+  Clavier : ipod-keymap (mac-fr par defaut, fr pour un clavier PC)
 

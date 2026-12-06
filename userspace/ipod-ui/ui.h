@@ -1,5 +1,5 @@
 /*
- * ipod-ui — interface graphique de ipodOS.
+ * ipod-ui — interface graphique d'ipodOS.
  *
  * Pensée pour l'iPod touch 5 (voir docs/INTERFACE.md) :
  *  - écran 640x1136 à 326 ppp : toutes les tailles sont en pixels de l'iPod,
@@ -23,16 +23,22 @@ extern int ui_scale_pct;                 /* 100 sur l'iPod */
 #define ROW_H      S(104)                /* ligne de liste */
 #define MARGIN     S(32)
 
-/* ---- Couleurs (thème « nuit violette » de ipodOS) ----------------------- */
-#define COL_BG        0x0E0B1F
-#define COL_BG2       0x22144A
-#define COL_SURFACE   0x17122E
-#define COL_PRESSED   0x2C2357
-#define COL_SEP       0x2A2448
+/* ---- Couleurs d'ipodOS : bleu marine, bleu glacier, jaune citron -------
+ * Bleu marine : les fonds. Bleu glacier : ce qui se touche (retour, curseurs).
+ * Jaune citron : l'action principale (lecture) et les états actifs. */
+#define COL_NAVY      0x0A1F44           /* bleu marine (icônes sur fond clair) */
+#define COL_BG        0x081833
+#define COL_BG2       0x133366
+#define COL_SURFACE   0x0E2147
+#define COL_PRESSED   0x1B3768
+#define COL_SEP       0x1F3866
 #define COL_TEXT      0xFFFFFF
-#define COL_TEXT2     0xA9A3C9
-#define COL_ACCENT    0x8B5CF6
-#define COL_ACCENT2   0xF472B6
+#define COL_TEXT2     0x9FBAD6           /* texte secondaire, gris glacier */
+#define COL_ACCENT    0x8FD6F5           /* bleu glacier */
+#define COL_ICE_LIGHT 0xD4F1FC
+#define COL_BLUE      0x3F86CC           /* entre glacier et marine (dégradés) */
+#define COL_ACCENT2   0xFFE94A           /* jaune citron */
+#define COL_LEMON_DK  0xEFCF1F
 
 /* ---- Polices -------------------------------------------------------------- */
 enum { F_SMALL, F_SUB, F_BODY, F_BODY_B, F_TITLE, F_LARGE, F_CLOCK, F_ICON, F_ICON_L, F_COUNT };
@@ -98,12 +104,36 @@ void player_poll(void);
 void play_list(const int *idx, int n, int pos);  /* lance une liste de morceaux */
 int text_cmp(const char *a, const char *b);      /* tri sans accents ni casse */
 
-/* ---- Système -------------------------------------------------------------- */
+/* ---- Système (main.c) ------------------------------------------------------ */
 void hal_sleep(int on);
 int hal_sleeping(void);
+void power_menu_open(void);
+void power_menu_close(void);
+int power_menu_active(void);
+extern int autosleep_min;                        /* 0 = jamais */
+
+/* Boutons de l'iPod. La couche matérielle appelle hw_key() avec value :
+ * 1 appui, 0 relâchement, 2 répétition (bouton maintenu). */
+enum hw_key { HK_HOME, HK_POWER, HK_VOLUP, HK_VOLDOWN, HK_PLAYPAUSE, HK_NEXT, HK_PREV };
+void hw_key(enum hw_key k, int value);
+
+/* ---- Couche matérielle ------------------------------------------------------
+ * hal-linux.c sur l'iPod et sous QEMU ; userspace/sim/hal-sim.c dans le
+ * simulateur sur ordinateur. Le reste de l'interface est commun. */
+lv_display_t *hal_init(int argc, char **argv);   /* écran et entrées ; NULL si pas d'écran */
+void hal_touch_enable(int on);
 int hal_brightness_get(void);                    /* -1 si pas de rétroéclairage */
 void hal_brightness_set(int pct);
 int hal_battery(int *charging);                  /* -1 si pas de batterie */
-extern int autosleep_min;                        /* 0 = jamais */
+const char *hal_model(void);                     /* nom de l'appareil (Réglages) */
+int hal_poweroff(void);                          /* ne revient qu'en cas d'échec */
+int hal_diskmode(int on, char *msg, size_t n);   /* 0 si prêt ; sinon msg explique */
+
+/* Racine du système de fichiers : "" sur l'iPod, "." dans le simulateur
+ * (qui tourne dans out/sim/, une copie miniature de l'arborescence). */
+#ifndef IPOD_ROOT
+#define IPOD_ROOT ""
+#endif
+#define MEDIA IPOD_ROOT "/media/ipod"            /* stockage : Musique, Jeux */
 
 #endif

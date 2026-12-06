@@ -2,7 +2,7 @@
 # sudo : exécute une commande en tant qu'un autre utilisateur (root par défaut).
 #   sudo COMMANDE [ARGS]     sudo -u UTILISATEUR COMMANDE
 #   sudo -i                  shell de connexion     sudo -s   shell
-# Sur ZipodOS on est déjà root : sudo lance directement la commande.
+# Sur ipodOS on est déjà root : sudo lance directement la commande.
 # Depuis un autre compte, il passe par su (mot de passe root demandé).
 
 user=root mode=cmd

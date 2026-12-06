@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Assemble l'arborescence de l'initramfs ZipodOS dans $BUILD/rootfs.
+# Assemble l'arborescence de l'initramfs ipodOS dans $BUILD/rootfs.
 # Le kernel l'empaquette lui-même (CONFIG_INITRAMFS_SOURCE), avec les nœuds
 # de périphériques décrits dans rootfs/initramfs.list : pas besoin d'être root.
 . "$(dirname "$0")/lib.sh"
@@ -20,21 +20,21 @@ overlay() {
     cp -a "$1/." "$R/"
 }
 
-# Outils compilés à part (nano, htop, xz, e2fsprogs) puis fichiers de ZipodOS
+# Outils compilés à part (nano, htop, xz, e2fsprogs) puis fichiers d'ipodOS
 overlay "$BUILD/extras"
 rm -f "$R/usr/bin/rnano"
 overlay "$TOP/rootfs/overlay"
-mkdir -p "$R"/{proc,sys,dev,tmp,run,root,mnt,media/zipod,home,var/log,var/lib,usr/bin,usr/sbin}
+mkdir -p "$R"/{proc,sys,dev,tmp,run,root,mnt,media/ipod,home,var/log,var/lib,usr/bin,usr/sbin}
 ln -sfn /run "$R/var/run"
 ln -sfn /proc/mounts "$R/etc/mtab"
 install -m 0755 "$BUILD/userspace/zsplash" "$R/usr/bin/zsplash"
 install -m 0755 "$BUILD/userspace/zmusic" "$R/usr/bin/zmusic"
 # Interface graphique et sa police (Inter, licence OFL)
-install -m 0755 "$BUILD/userspace/zipod-ui" "$R/usr/bin/zipod-ui"
+install -m 0755 "$BUILD/userspace/ipod-ui" "$R/usr/bin/ipod-ui"
 install -D -m 0644 -t "$R/usr/share/fonts" "$BUILD/fonts/Inter-Regular.ttf" \
     "$BUILD/fonts/Inter-SemiBold.ttf" "$BUILD/fonts/Inter-LICENSE.txt"
 # Son de test (3 s, 440 Hz) : vérifie la sortie audio sans musique copiée
-python3 "$TOP/scripts/gen-sounds.py" test "$R/usr/share/zipod/test.wav"
+python3 "$TOP/scripts/gen-sounds.py" test "$R/usr/share/ipod/test.wav"
 chmod 0600 "$R/etc/shadow"
 chmod 0700 "$R/root"
 
@@ -45,7 +45,7 @@ for term in linux vt100 vt102 vt220 xterm xterm-color xterm-256color screen scre
     install -D -m 0644 "$src" "$R/usr/share/terminfo/${term:0:1}/$term"
 done
 
-sed -i "s/@ZIPOD_VERSION@/$ZIPOD_VERSION/g" "$R/etc/os-release"
+sed -i "s/@IPOD_VERSION@/$IPOD_VERSION/g" "$R/etc/os-release"
 
 # Dispositions clavier au format binaire de BusyBox (loadkmap), nom:source
 log "Génération des dispositions clavier"

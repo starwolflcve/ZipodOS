@@ -1,12 +1,12 @@
 /*
- * zmusic — lecteur de musique de ZipodOS.
+ * zmusic — lecteur de musique d'ipodOS.
  *
  *   zmusic daemon          service de lecture (lancé au démarrage)
  *   zmusic COMMANDE ...    pilote le service (voir zmusic --help)
  *
  * Le service joue la musique en arrière-plan : elle continue quand on change
  * d'écran ou d'application, comme sur un iPod. Il lit les fichiers de
- * /media/zipod/Musique (MP3, FLAC, WAV, OGG) et se pilote par un socket Unix
+ * /media/ipod/Musique (MP3, FLAC, WAV, OGG) et se pilote par un socket Unix
  * avec un protocole texte d'une ligne (le même pour la commande et pour
  * l'interface graphique).
  */
@@ -29,6 +29,16 @@
 #include <unistd.h>
 
 #include "zmusic.h"
+
+#ifndef SOCK_CLOEXEC                /* macOS (simulateur) */
+#define SOCK_CLOEXEC 0
+#define accept4(s, addr, len, flags) accept(s, addr, len)
+#endif
+#ifdef IPOD_SIM                     /* simulateur : messages aussi dans le terminal */
+#define LOG_OPTIONS LOG_PERROR
+#else
+#define LOG_OPTIONS 0
+#endif
 
 /* ---- Bibliothèque ------------------------------------------------------- */
 
@@ -97,7 +107,7 @@ static void scan_dir(const char *dir, int depth)
 /* Lettre de base d'un caractère UTF-8 latin (É -> e) pour trier comme un humain. */
 static int fold(const unsigned char **p)
 {
-    static const char map[64] =       /* U+00C0..U+00FF */
+    static const char map[65] =       /* U+00C0..U+00FF */
         "aaaaaaaceeeeiiiidnooooo*ouuuuyts"
         "aaaaaaaceeeeiiiidnooooo/ouuuuyty";
     unsigned c = *(*p)++;
@@ -156,7 +166,7 @@ static void set_queue_all(void)
 static void save_state(void)
 {
     FILE *f;
-    mkdir("/media/zipod/.zipod", 0755);
+    mkdir(ZMUSIC_DATA, 0755);
     if (!(f = fopen(ZMUSIC_STATE ".tmp", "w"))) return;
     fprintf(f, "volume=%d\nshuffle=%d\nrepeat=%d\n", volume, shuffle, repeat);
     fclose(f);
@@ -239,7 +249,7 @@ static void *player(void *arg)
             if (!pcm) {
                 out_rate = di.rate;
                 if (!(pcm = pcm_open(&out_rate))) {
-                    syslog(LOG_ERR, "aucune sortie audio (/dev/snd/pcmC0D0p)");
+                    syslog(LOG_ERR, "aucune sortie audio");
                     state = STOPPED;
                     pthread_mutex_unlock(&mu);
                     continue;
@@ -457,8 +467,10 @@ static void command(char *line, FILE *f)
 
 static int daemon_main(void)
 {
-    openlog("zmusic", 0, LOG_DAEMON);
+    openlog("zmusic", LOG_OPTIONS, LOG_DAEMON);
     signal(SIGPIPE, SIG_IGN);
+    if (pcm_init())
+        syslog(LOG_ERR, "sortie audio indisponible");
     srand(time(NULL));
     load_state();
     pthread_mutex_lock(&mu);

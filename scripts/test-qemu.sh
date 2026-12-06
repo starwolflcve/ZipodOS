@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Démarre ZipodOS dans QEMU sans écran, lance zipod-selftest puis éteint.
+# Démarre ipodOS dans QEMU sans écran, lance ipod-selftest puis éteint.
 # Code de sortie 0 si tous les tests passent.
 set -euo pipefail
 
@@ -8,7 +8,7 @@ OUT=${OUT:-$TOP/out}
 D="$OUT/qemu"
 LOG="$D/selftest.log"
 AUDIO="$D/selftest-audio.wav"
-DISK="$D/zipod-disk.img"
+DISK="$D/ipod-disk.img"
 TIMEOUT=${TIMEOUT:-300}
 
 [ -f "$D/zImage" ] || { echo "Image absente : lancer d'abord 'make TARGET=qemu'" >&2; exit 1; }
@@ -19,11 +19,11 @@ TIMEOUT=${TIMEOUT:-300}
 [ -f "$DISK" ] || DISK=
 qemu_args "wav,path=$AUDIO" "$DISK" ",snapshot=on"
 
-echo "Démarrage de ZipodOS dans QEMU pour l'autotest (max ${TIMEOUT}s)..."
+echo "Démarrage d'ipodOS dans QEMU pour l'autotest (max ${TIMEOUT}s)..."
 rm -f "$AUDIO"
 qemu-system-arm "${QEMU_ARGS[@]}" -display none -monitor none \
     -serial "file:$LOG" -no-reboot \
-    -append "console=ttyAMA0 loglevel=4 zipod.selftest" &
+    -append "console=ttyAMA0 loglevel=4 ipod.selftest" &
 pid=$!
 
 for _ in $(seq "$TIMEOUT"); do
@@ -36,7 +36,7 @@ if kill -0 "$pid" 2>/dev/null; then
     exit 1
 fi
 
-sed -n '/ZipodOS selftest -/,/^RESULTAT/p' "$LOG" | sed 's/^Please press Enter to activate this console\. //'
+sed -n '/ipodOS selftest -/,/^RESULTAT/p' "$LOG" | sed 's/^Please press Enter to activate this console\. //'
 grep -q "^RESULTAT : .* 0 echec" "$LOG" || exit 1
 
 # Le son joué par zmusic doit être arrivé sur la carte son émulée

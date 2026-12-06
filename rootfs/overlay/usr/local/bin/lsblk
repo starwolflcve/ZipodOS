@@ -1,6 +1,6 @@
 #!/bin/sh
 # lsblk : liste les périphériques de stockage et leurs partitions.
-# Version légère de ZipodOS (lit /sys/block et /proc/mounts).
+# Version légère d'ipodOS (lit /sys/block et /proc/mounts).
 
 case $1 in --help|-h) echo "Usage: lsblk   (liste disques, partitions et points de montage)"; exit 0 ;; esac
 

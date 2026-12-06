@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stockage de ipodOS : la partition FAT32 nommée « IPOD », qui contient
+# Stockage d'ipodOS : la partition FAT32 nommée « IPOD », qui contient
 # Musique/ et Jeux/. Elle survit aux redémarrages (le reste du système est en
 # RAM) et c'est elle que l'ordinateur voit en mode disque.
 #

@@ -77,6 +77,11 @@ static void hw_base(struct snd_pcm_hw_params *p)
     set_int(p, SNDRV_PCM_HW_PARAM_FRAME_BITS, 32);
 }
 
+int pcm_init(void)
+{
+    return 0;                       /* rien à préparer : le noyau gère la carte */
+}
+
 struct pcm *pcm_open(unsigned *rate)
 {
     int fd = open("/dev/snd/pcmC0D0p", O_RDWR | O_CLOEXEC);

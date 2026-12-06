@@ -14,7 +14,14 @@
 
 #include "ui.h"
 
-#define MEDIA "/media/ipod"
+/* Architecture du processeur, pour les Réglages */
+#if defined(__arm__)
+#define CPU_ARCH "ARMv7"
+#elif defined(__aarch64__)
+#define CPU_ARCH "ARM 64 bits"
+#else
+#define CPU_ARCH "x86-64"
+#endif
 
 static const char *jours[] = { "dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi" };
 static const char *mois[] = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet",
@@ -38,12 +45,12 @@ static lv_obj_t *app_tile(lv_obj_t *parent, uint32_t c1, uint32_t c2, int size)
     return t;
 }
 
-static void glyph(lv_obj_t *tile, const char *symbol)
+static void glyph(lv_obj_t *tile, const char *symbol, uint32_t col)
 {
     lv_obj_t *l = lv_label_create(tile);
     lv_label_set_text(l, symbol);
     lv_obj_set_style_text_font(l, font[F_ICON_L], 0);
-    lv_obj_set_style_text_color(l, lv_color_white(), 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(col), 0);
     lv_obj_center(l);
     lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
 }
@@ -96,7 +103,7 @@ static void on_home_play(lv_event_t *e)
 }
 
 static void app(lv_obj_t *grid, const char *name, uint32_t c1, uint32_t c2,
-                const char *symbol, lv_event_cb_t cb)
+                const char *symbol, uint32_t icon, lv_event_cb_t cb)
 {
     lv_obj_t *cell = lv_obj_create(grid);
     lv_obj_set_size(cell, S(136), S(180));
@@ -110,7 +117,7 @@ static void app(lv_obj_t *grid, const char *name, uint32_t c1, uint32_t c2,
     lv_obj_t *t = app_tile(cell, c1, c2, S(120));
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_remove_flag(t, LV_OBJ_FLAG_CLICKABLE);
-    if (symbol) glyph(t, symbol);
+    if (symbol) glyph(t, symbol, icon);
     else gamepad(t, S(120), c2);
 
     lv_obj_t *l = lv_label_create(cell);
@@ -158,10 +165,10 @@ lv_obj_t *home_create(void)
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_remove_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
-    app(grid, "Musique", 0xF43F5E, 0xFB923C, LV_SYMBOL_AUDIO, open_music);
-    app(grid, "En écoute", 0x8B5CF6, 0x4F46E5, LV_SYMBOL_PLAY, open_now);
-    app(grid, "Jeux", 0x22C55E, 0x0D9488, NULL, open_games);
-    app(grid, "Réglages", 0x64748B, 0x334155, LV_SYMBOL_SETTINGS, open_settings);
+    app(grid, "Musique", 0xFFF27A, 0xFFD21F, LV_SYMBOL_AUDIO, COL_NAVY, open_music);
+    app(grid, "En écoute", COL_ICE_LIGHT, 0x6EC3EC, LV_SYMBOL_PLAY, COL_NAVY, open_now);
+    app(grid, "Jeux", 0x4FA8E0, 0x1E5AA8, NULL, 0, open_games);
+    app(grid, "Réglages", 0x5B7398, 0x2C4268, LV_SYMBOL_SETTINGS, 0xFFFFFF, open_settings);
 
     /* carte « lecture en cours » */
     lv_obj_t *card = lv_obj_create(s);
@@ -176,11 +183,11 @@ lv_obj_t *home_create(void)
     lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_event_cb(card, open_now, LV_EVENT_CLICKED, NULL);
 
-    lv_obj_t *art = app_tile(card, COL_ACCENT, COL_ACCENT2, S(152));
+    lv_obj_t *art = app_tile(card, COL_ICE_LIGHT, COL_BLUE, S(152));
     lv_obj_set_style_shadow_width(art, 0, 0);
     lv_obj_align(art, LV_ALIGN_LEFT_MID, 0, 0);
     lv_obj_remove_flag(art, LV_OBJ_FLAG_CLICKABLE);
-    glyph(art, LV_SYMBOL_AUDIO);
+    glyph(art, LV_SYMBOL_AUDIO, COL_NAVY);
 
     h_title = lv_label_create(card);
     one_line(h_title, font[F_BODY_B], S(236));
@@ -191,9 +198,10 @@ lv_obj_t *home_create(void)
     lv_obj_align(h_sub, LV_ALIGN_LEFT_MID, S(176), S(26));
 
     h_play = round_button(card, LV_SYMBOL_PLAY, font[F_ICON], S(96), on_home_play, NULL);
-    lv_obj_set_style_bg_color(h_play, lv_color_hex(COL_TEXT), 0);
+    lv_obj_set_style_bg_color(h_play, lv_color_hex(COL_ACCENT2), 0);
+    lv_obj_set_style_bg_color(h_play, lv_color_hex(COL_LEMON_DK), LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(h_play, LV_OPA_COVER, 0);
-    lv_obj_set_style_text_color(lv_obj_get_child(h_play, 0), lv_color_hex(COL_BG), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(h_play, 0), lv_color_hex(COL_NAVY), 0);
     lv_obj_align(h_play, LV_ALIGN_RIGHT_MID, 0, 0);
 
     lv_timer_create(home_tick, 1000, NULL);
@@ -512,14 +520,6 @@ static void info_row(lv_obj_t *c, const char *k, const char *v)
     list_row(c, k, NULL, v, NULL, NULL);
 }
 
-static void read_line(const char *path, char *out, size_t n)
-{
-    FILE *f = fopen(path, "r");
-    out[0] = 0;
-    if (f) { if (!fgets(out, n, f)) out[0] = 0; fclose(f); }
-    out[strcspn(out, "\n")] = 0;
-}
-
 void settings_open(void)
 {
     lv_obj_t *scr = screen_new("Réglages", "Accueil");
@@ -532,7 +532,8 @@ void settings_open(void)
     lv_obj_t *sw = lv_switch_create(row);
     lv_obj_set_size(sw, S(100), S(56));
     lv_obj_align(sw, LV_ALIGN_RIGHT_MID, 0, 0);
-    lv_obj_set_style_bg_color(sw, lv_color_hex(COL_ACCENT), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(sw, lv_color_hex(COL_SEP), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(sw, lv_color_hex(COL_ACCENT2), LV_PART_INDICATOR | LV_STATE_CHECKED);
     if (player.shuffle) lv_obj_add_state(sw, LV_STATE_CHECKED);
     lv_obj_add_event_cb(sw, on_shuffle, LV_EVENT_VALUE_CHANGED, NULL);
     list_row(c, "Répétition", NULL, repeat_txt[player.repeat % 3], on_repeat, NULL);
@@ -560,7 +561,7 @@ void settings_open(void)
 
     list_section(c, "Informations");
     char pretty[128] = "ipodOS";
-    FILE *f = fopen("/etc/os-release", "r");
+    FILE *f = fopen(IPOD_ROOT "/etc/os-release", "r");
     while (f && fgets(b, sizeof b, f))
         if (!strncmp(b, "PRETTY_NAME=", 12)) {
             snprintf(pretty, sizeof pretty, "%s", b + 12 + (b[12] == '"'));
@@ -568,9 +569,8 @@ void settings_open(void)
         }
     if (f) fclose(f);
     info_row(c, "Version", pretty);
-    read_line("/proc/device-tree/model", b, sizeof b);
-    info_row(c, "Modèle", strstr(b, "N78") || strstr(b, "iPod") ? "iPod touch 5" : b[0] ? "QEMU (simulateur)" : "?");
-    snprintf(b, sizeof b, "%ld cœur%s ARMv7", sysconf(_SC_NPROCESSORS_ONLN),
+    info_row(c, "Modèle", hal_model());
+    snprintf(b, sizeof b, "%ld cœur%s " CPU_ARCH, sysconf(_SC_NPROCESSORS_ONLN),
              sysconf(_SC_NPROCESSORS_ONLN) > 1 ? "s" : "");
     info_row(c, "Processeur", b);
     snprintf(b, sizeof b, "%ld Mo", sysconf(_SC_PHYS_PAGES) * sysconf(_SC_PAGESIZE) / (1024 * 1024));
@@ -593,8 +593,8 @@ static void disk_done(lv_event_t *e)
 {
     (void)e;
     diskmode_active = 0;
-    int r = system("ipod-storage disk off >/dev/null 2>&1");
-    (void)r;
+    char msg[256];
+    hal_diskmode(0, msg, sizeof msg);
     zm_cmd("scan");
     library_load();
     nav_home();
@@ -603,11 +603,7 @@ static void disk_done(lv_event_t *e)
 void diskmode_open(void)
 {
     char err[512] = "";
-    FILE *p = popen("ipod-storage disk on 2>&1", "r");
-    size_t n = p ? fread(err, 1, sizeof err - 1, p) : 0;
-    err[n] = 0;
-    int st = p ? pclose(p) : -1;
-    if (st != 0) {
+    if (hal_diskmode(1, err, sizeof err) != 0) {
         /* Sous QEMU il n'y a pas de port USB device : expliquer quoi faire */
         lv_obj_t *scr = screen_new("Mode disque", "Réglages");
         lv_obj_t *c = screen_content(scr);
@@ -624,8 +620,8 @@ void diskmode_open(void)
     lv_obj_set_style_text_color(scr, lv_color_hex(COL_TEXT), 0);
     lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(scr, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_t *t = app_tile(scr, 0x3B82F6, 0x1D4ED8, S(200));
-    glyph(t, LV_SYMBOL_USB);
+    lv_obj_t *t = app_tile(scr, COL_ICE_LIGHT, 0x6EC3EC, S(200));
+    glyph(t, LV_SYMBOL_USB, COL_NAVY);
     lv_obj_t *l = lv_label_create(scr);
     lv_label_set_text(l, "Mode disque");
     lv_obj_set_style_text_font(l, font[F_LARGE], 0);
@@ -637,13 +633,99 @@ void diskmode_open(void)
     lv_obj_t *b = lv_button_create(scr);
     lv_obj_set_size(b, S(400), S(100));
     lv_obj_set_style_radius(b, S(50), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(COL_ACCENT), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(COL_ACCENT2), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(COL_LEMON_DK), LV_STATE_PRESSED);
     lv_obj_set_style_margin_top(b, S(60), 0);
     lv_obj_t *bl = lv_label_create(b);
+    lv_obj_set_style_text_color(bl, lv_color_hex(COL_NAVY), 0);
     lv_label_set_text(bl, "Terminer");
     lv_obj_set_style_text_font(bl, font[F_BODY_B], 0);
     lv_obj_center(bl);
     lv_obj_add_event_cb(b, disk_done, LV_EVENT_CLICKED, NULL);
     nav_push(scr);
     diskmode_active = 1;          /* on ne quitte ce mode que par « Terminer » */
+}
+
+/* ---- Éteindre (bouton marche/veille maintenu 2 s) --------------------------
+ * Couche par-dessus tout l'écran, comme sur l'iPod : « Éteindre » ou
+ * « Annuler ». Un appui court sur marche/veille ou sur le bouton principal
+ * annule aussi. */
+static lv_obj_t *power_layer;
+
+int power_menu_active(void) { return power_layer != NULL; }
+
+void power_menu_close(void)
+{
+    if (!power_layer) return;
+    lv_obj_delete(power_layer);
+    power_layer = NULL;
+}
+
+static void on_power_cancel(lv_event_t *e) { (void)e; power_menu_close(); }
+
+static void power_off_now(lv_timer_t *t)
+{
+    (void)t;
+    zm_cmd("stop");
+    if (hal_poweroff() != 0)
+        toast("Impossible d'éteindre");
+}
+
+static void on_power_off(lv_event_t *e)
+{
+    (void)e;
+    lv_obj_clean(power_layer);
+    lv_obj_t *l = lv_label_create(power_layer);
+    lv_label_set_text(l, "Arrêt d'ipodOS…");
+    lv_obj_set_style_text_font(l, font[F_TITLE], 0);
+    lv_obj_center(l);
+    lv_timer_t *t = lv_timer_create(power_off_now, 300, NULL);   /* laisser l'écran se dessiner */
+    lv_timer_set_repeat_count(t, 1);
+}
+
+static lv_obj_t *power_button(lv_obj_t *parent, const char *text, uint32_t bg, uint32_t fg,
+                              lv_event_cb_t cb)
+{
+    lv_obj_t *b = lv_button_create(parent);
+    lv_obj_set_size(b, S(440), S(110));
+    lv_obj_set_style_radius(b, S(55), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(bg), 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_t *l = lv_label_create(b);
+    lv_label_set_text(l, text);
+    lv_obj_set_style_text_font(l, font[F_BODY_B], 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(fg), 0);
+    lv_obj_center(l);
+    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
+    return b;
+}
+
+void power_menu_open(void)
+{
+    if (power_layer) return;
+    power_layer = lv_obj_create(lv_layer_top());
+    lv_obj_t *p = power_layer;
+    lv_obj_set_size(p, LV_PCT(100), LV_PCT(100));
+    lv_obj_set_style_radius(p, 0, 0);
+    lv_obj_set_style_border_width(p, 0, 0);
+    lv_obj_set_style_bg_color(p, lv_color_hex(COL_BG), 0);
+    lv_obj_set_style_bg_opa(p, LV_OPA_90, 0);
+    lv_obj_set_style_text_color(p, lv_color_hex(COL_TEXT), 0);
+    lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(p, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(p, S(36), 0);
+    lv_obj_remove_flag(p, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(p, LV_OBJ_FLAG_CLICKABLE);              /* bloque l'écran dessous */
+
+    lv_obj_t *l = lv_label_create(p);
+    lv_label_set_text(l, LV_SYMBOL_POWER);
+    lv_obj_set_style_text_font(l, font[F_ICON_L], 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(COL_ACCENT2), 0);
+    l = lv_label_create(p);
+    lv_label_set_text(l, "Éteindre l'iPod ?");
+    lv_obj_set_style_text_font(l, font[F_TITLE], 0);
+    l = list_note(p, "La musique s'arrête et l'écran s'éteint.");
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    power_button(p, LV_SYMBOL_POWER "  Éteindre", COL_ACCENT2, COL_NAVY, on_power_off);
+    power_button(p, "Annuler", COL_PRESSED, COL_TEXT, on_power_cancel);
 }
