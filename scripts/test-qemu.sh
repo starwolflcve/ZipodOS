@@ -13,16 +13,15 @@ TIMEOUT=${TIMEOUT:-300}
 
 [ -f "$D/zImage" ] || { echo "Image absente : lancer d'abord 'make TARGET=qemu'" >&2; exit 1; }
 
+. "$TOP/scripts/qemu-machine.sh"
+
 # Disque de musique en lecture seule pour le test (snapshot : rien n'est écrit)
-drive=()
-[ -f "$DISK" ] && drive=(-drive "if=sd,format=raw,file=$DISK,snapshot=on")
+[ -f "$DISK" ] || DISK=
+qemu_args "wav,path=$AUDIO" "$DISK" ",snapshot=on"
 
 echo "Démarrage de ZipodOS dans QEMU pour l'autotest (max ${TIMEOUT}s)..."
 rm -f "$AUDIO"
-qemu-system-arm -M vexpress-a9,audiodev=snd0 -smp 2 -m 512M \
-    -kernel "$D/zImage" -dtb "$D/zipod-qemu.dtb" \
-    -audiodev "wav,id=snd0,path=$AUDIO" ${drive[@]+"${drive[@]}"} \
-    -nic user,model=lan9118 -display none -monitor none \
+qemu-system-arm "${QEMU_ARGS[@]}" -display none -monitor none \
     -serial "file:$LOG" -no-reboot \
     -append "console=ttyAMA0 loglevel=4 zipod.selftest" &
 pid=$!

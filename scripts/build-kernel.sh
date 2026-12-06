@@ -16,7 +16,7 @@ fetch_extract "https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_VERSION%%.*}.x/
 
 log "Configuration du kernel ($TARGET)"
 mkdir -p "$obj" "$dst"
-# Base : vexpress_defconfig (petite config Cortex-A9) + fragments ZipodOS.
+# Base : vexpress_defconfig (petite config ARMv7 : GIC, timer, PL011) + fragments ZipodOS.
 "${K[@]}" vexpress_defconfig >/dev/null
 "$src/scripts/kconfig/merge_config.sh" -m -O "$obj" "$obj/.config" \
     "$TOP/kernel/configs/zipod.config" \
@@ -28,19 +28,20 @@ mkdir -p "$obj" "$dst"
 "${K[@]}" olddefconfig >/dev/null
 
 log "Compilation du kernel"
-"${K[@]}" -j"$JOBS" zImage dtbs
+"${K[@]}" -j"$JOBS" zImage
 
 cp "$obj/arch/arm/boot/zImage" "$dst/zImage"
 
-# Compile kernel/dts/zipod-$TARGET.dts (peut inclure les .dts/.dtsi du kernel).
-log "Compilation du device tree zipod-$TARGET"
-cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
-    -I "$src/include" -I "$src/scripts/dtc/include-prefixes" \
-    -I "$src/arch/arm/boot/dts" \
-    "$TOP/kernel/dts/zipod-$TARGET.dts" \
-  | "$obj/scripts/dtc/dtc" -q -I dts -O dtb -o "$dst/zipod-$TARGET.dtb" -
-
 if [ "$TARGET" = n78 ]; then
+    # Compile kernel/dts/zipod-n78.dts (peut inclure les .dts/.dtsi du kernel).
+    # Sous QEMU (machine virt), c'est QEMU qui fournit le device tree.
+    log "Compilation du device tree zipod-$TARGET"
+    cpp -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
+        -I "$src/include" -I "$src/scripts/dtc/include-prefixes" \
+        -I "$src/arch/arm/boot/dts" \
+        "$TOP/kernel/dts/zipod-$TARGET.dts" \
+      | "$obj/scripts/dtc/dtc" -q -I dts -O dtb -o "$dst/zipod-$TARGET.dtb" -
+
     # zImage + DTB concaténé (CONFIG_ARM_APPENDED_DTB) : une seule image à charger.
     cat "$dst/zImage" "$dst/zipod-n78.dtb" > "$dst/zipod-n78.img"
 fi

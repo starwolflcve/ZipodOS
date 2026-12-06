@@ -7,24 +7,26 @@ ZipodOS garde l'usage d'origine de l'iPod : on branche l'appareil à
 l'ordinateur pour y copier sa musique, puis on l'écoute partout, sans
 connexion. On pourra aussi y ajouter des jeux.
 
-> État : sous QEMU, le système démarre avec un shell complet, le réseau,
-> environ 400 commandes Linux et le lecteur de musique, validés par un
-> autotest (97/97). Le démarrage sur le vrai iPod demande encore le travail de
-> bas niveau décrit dans [docs/BOOT.md](docs/BOOT.md) et
-> [docs/HARDWARE.md](docs/HARDWARE.md). Prochaine étape : l'interface
-> graphique.
+> État : sous QEMU, le système démarre sur une interface tactile façon iPod
+> (accueil, Musique, En écoute, Jeux, Réglages). Il a aussi un shell complet,
+> le réseau, environ 400 commandes Linux et le lecteur de musique, validés par
+> un autotest. Le démarrage sur le vrai iPod demande encore le travail de bas
+> niveau décrit dans [docs/BOOT.md](docs/BOOT.md) et
+> [docs/HARDWARE.md](docs/HARDWARE.md). Prochaine étape : les jeux.
 
 ## Architecture
 
 ```
 ┌─────────────────────────────────────────────┐
+│ zipod-ui : interface tactile (LVGL)         │
+├─────────────────────────────────────────────┤
 │ ZipodOS : zmusic, zsplash, scripts zipod-*  │
 ├─────────────────────────────────────────────┤
 │ BusyBox (init, shell, ~400 commandes)       │
 │ + nano, htop, xz, e2fsprogs  — initramfs    │
 ├─────────────────────────────────────────────┤
 │ Linux 6.12 LTS, ARM32 multiplatform         │
-│   + device tree : QEMU vexpress-a9 / N78    │
+│   + device tree : QEMU virt / iPod N78      │
 ├─────────────────────────────────────────────┤
 │ Boot : checkm8 (A5) → shim zboot → zImage   │
 └─────────────────────────────────────────────┘
@@ -43,7 +45,7 @@ Le kernel doit être compilé sous Linux. Sur macOS, on passe par Docker :
 ./scripts/docker.sh make TARGET=n78       # image iPod touch 5 (expérimental)
 ```
 
-Le premier build télécharge et compile tout (kernel, BusyBox, outils) et prend
+Le premier build télécharge et compile tout (kernel, BusyBox, outils, LVGL) et prend
 un moment ; les suivants ne recompilent que ce qui a changé. Il crée aussi le
 disque de musique de QEMU, avec trois morceaux de démo. Les fichiers de
 compilation sont dans le volume Docker `zipodos-build`, car le système de
@@ -53,13 +55,13 @@ Tester sous QEMU :
 
 ```sh
 brew install qemu
-./scripts/run-qemu.sh                     # fenêtre graphique + console série + son
+./scripts/run-qemu.sh                     # écran de l'iPod + console série + son
 NOGRAPHIC=1 ./scripts/run-qemu.sh         # console série seule
 QEMU_AUDIO=none ./scripts/run-qemu.sh     # sans son
 ```
 
-Vérifier que toutes les commandes système et la musique fonctionnent (97
-tests, environ 1 min) :
+Vérifier que les commandes système, la musique et l'interface fonctionnent
+(environ 1 min) :
 
 ```sh
 ./scripts/test-qemu.sh                    # ou make test
@@ -72,14 +74,43 @@ Les images produites :
 
 | Fichier | Rôle |
 |---|---|
-| `out/qemu/zImage` + `zipod-qemu.dtb` | test sous QEMU |
+| `out/qemu/zImage` | test sous QEMU (QEMU fournit lui-même le device tree) |
 | `out/qemu/zipod-disk.img` | disque de musique de QEMU (jamais effacé par `make clean`) |
 | `out/n78/zipod-n78.img` | zImage + DTB concaténés, à charger sur l'iPod |
 
-## Utiliser le système
+## Interface
 
-Après le splash, un shell `root` s'ouvre dans la fenêtre QEMU et un autre
-dans le terminal (console série, appuyer sur Entrée).
+Après le splash, la fenêtre QEMU affiche l'écran de l'iPod (640×1136, en
+portrait). La souris joue le rôle du doigt : un clic touche, un glissé fait
+défiler, un glissé vers la droite revient en arrière. Le clavier remplace les
+boutons de l'iPod :
+
+| iPod | Touche |
+|---|---|
+| Bouton principal (retour à l'accueil, réveil) | Échap |
+| Marche/veille (la musique continue) | P |
+| Volume + / − | Flèche haut / bas |
+| Lecture/pause | Espace |
+| Morceau suivant / précédent | Flèche droite / gauche |
+
+L'accueil donne accès à quatre applications :
+
+- **Musique** : artistes, albums, morceaux, lecture aléatoire ;
+- **En écoute** : pochette, progression, commandes, volume, aléatoire,
+  répétition ;
+- **Jeux** : les dossiers de `Jeux/` (le format des jeux reste à choisir) ;
+- **Réglages** : musique, mode disque, luminosité, mise en veille,
+  informations.
+
+L'interface est conçue à partir des composants de l'iPod touch 5 (écran
+326 ppp, tactile, boutons, pas de GPU libre…). La liste des composants et
+leurs conséquences sont dans [docs/INTERFACE.md](docs/INTERFACE.md).
+
+## Utiliser le shell
+
+Le shell `root` est dans le terminal (console série, appuyer sur Entrée). Pour
+avoir aussi le shell dans la fenêtre à la place de l'interface, ajouter
+`zipod.noui` aux paramètres du kernel dans `scripts/run-qemu.sh`.
 
 - **Clavier** : AZERTY Mac par défaut dans la fenêtre. `zipod-keymap fr` passe
   en AZERTY PC, `zipod-keymap us` en QWERTY (`zipod-keymap` seul liste les
@@ -116,8 +147,10 @@ le script suivant joue le même rôle, avec ZipodOS éteint :
 ./scripts/zipod-disk.sh eject    # puis relancer ./scripts/run-qemu.sh
 ```
 
-**Écouter.** Le service `zmusic` démarre avec le système et joue en
-arrière-plan : la musique continue quand on fait autre chose.
+**Écouter.** Depuis l'interface (Musique, puis En écoute), ou en ligne de
+commande. Le service `zmusic` démarre avec le système et joue en
+arrière-plan : la musique continue quand on change d'écran ou que l'écran se
+met en veille.
 
 | Commande | Effet |
 |---|---|
@@ -137,19 +170,21 @@ d'Apple Music ne le seront jamais.
 ## Arborescence
 
 ```
-config.mk                 versions (kernel, BusyBox, outils) et cible
+config.mk                 versions (kernel, BusyBox, outils, LVGL, police) et cible
 kernel/configs/           fragments Kconfig : zipod (commun), qemu, n78
-kernel/dts/               device trees : QEMU (corrigé) et iPod touch 5 (squelette)
+kernel/dts/               device tree de l'iPod touch 5 (squelette)
 rootfs/overlay/           fichiers de ZipodOS copiés dans l'initramfs
   etc/                    configuration (init, réseau, utilisateurs, fuseau…)
   usr/local/bin/          compléments : file, lsblk, locate, sudo, ss, man, zipod-selftest
   usr/sbin/               scripts zipod-* (stockage, shell à l'écran, clavier, USB)
 userspace/                programmes ZipodOS en C
+  zipod-ui/               interface graphique (LVGL)
   zmusic/                 lecteur de musique (service + commande)
   zsplash/                écran de démarrage
   third_party/            décodeurs audio libres (minimp3, dr_flac, dr_wav, stb_vorbis)
 scripts/                  build-*.sh, run-qemu.sh, test-qemu.sh, zipod-disk.sh, docker.sh
-docs/                     commandes disponibles, démarrage sur l'appareil, matériel
+  qemu-machine.sh         machine QEMU commune à run-qemu.sh et test-qemu.sh
+docs/                     commandes, interface, démarrage sur l'appareil, matériel
 ```
 
 ## Feuille de route
@@ -161,7 +196,7 @@ Le logiciel avance sous QEMU ; le matériel de l'iPod suit en parallèle.
 - [x] Toolchain, kernel, initramfs BusyBox, splash
 - [x] Commandes système complètes (réseau, journal, cron, utilisateurs, disques), autotest
 - [x] Musique : service de lecture `zmusic`, stockage `ZIPOD`, copie depuis l'ordinateur
-- [ ] Interface graphique façon iPod : accueil, Musique (artistes, albums, morceaux), lecture en cours, réglages
+- [x] Interface graphique façon iPod : accueil, Musique (artistes, albums, morceaux), lecture en cours, réglages
 - [ ] Jeux : format d'installation dans `Jeux/` et premiers jeux
 - [ ] Lecture AAC/M4A, pochettes d'album
 

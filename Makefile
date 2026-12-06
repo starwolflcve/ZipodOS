@@ -16,9 +16,9 @@ OUT   ?= $(TOP)/out
 JOBS  ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
 export TOP BUILD OUT TARGET KERNEL_VERSION BUSYBOX_VERSION CROSS_COMPILE JOBS ZIPOD_VERSION
-export NCURSES_VERSION NANO_VERSION HTOP_VERSION XZ_VERSION E2FSPROGS_VERSION
+export NCURSES_VERSION NANO_VERSION HTOP_VERSION XZ_VERSION E2FSPROGS_VERSION LVGL_VERSION INTER_VERSION
 
-.PHONY: all busybox extras userspace rootfs kernel disk run-qemu test clean distclean help
+.PHONY: all busybox extras lvgl userspace rootfs kernel disk run-qemu test clean distclean help
 
 ifeq ($(TARGET),qemu)
 all: kernel disk
@@ -32,8 +32,12 @@ busybox:
 extras:
 	scripts/build-extras.sh
 
-userspace:
-	$(MAKE) -C userspace OUT=$(BUILD)/userspace CROSS_COMPILE=$(CROSS_COMPILE)
+lvgl:
+	scripts/build-lvgl.sh
+
+userspace: lvgl
+	$(MAKE) -C userspace -j$(JOBS) OUT=$(BUILD)/userspace CROSS_COMPILE=$(CROSS_COMPILE) \
+		LVGL_DIR=$(BUILD)/lvgl-$(LVGL_VERSION)
 
 rootfs: busybox extras userspace
 	scripts/build-rootfs.sh

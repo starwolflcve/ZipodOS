@@ -7,9 +7,13 @@
 | CPU | 2x ARM Cortex-A9 (ARMv7-A, NEON), ~800 MHz à 1 GHz |
 | GPU | PowerVR SGX543MP2 |
 | RAM | 512 Mo LPDDR2, à partir de 0x80000000 |
-| Écran | 4", 640x1136 |
+| Écran | 4", 640x1136, 326 ppp, tactile capacitif |
+| Boutons | principal, marche/veille, volume + et - |
 | Stockage | NAND brute (FTL Apple) |
 | Connecteur | Lightning (USB 2.0 + UART de debug avec un câble spécial) |
+
+La liste complète des composants, et ce qu'ils imposent à l'interface, est
+dans [INTERFACE.md](INTERFACE.md).
 
 ## État des drivers dans ZipodOS
 

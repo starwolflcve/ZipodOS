@@ -160,6 +160,13 @@ t "volume"                    'zmusic volume 50 | grep -qx volume=50 && zmusic v
 t "aléatoire / répétition"    'zmusic shuffle on | grep -qx shuffle=1 && zmusic shuffle off | grep -qx shuffle=0 && zmusic repeat all | grep -qx repeat=1 && zmusic repeat off | grep -qx repeat=0'
 t "arrêt"                     'zmusic stop >/dev/null && zmusic status | grep -q "^state=stopped"'
 
+section "Interface graphique"
+t "zipod-ui + polices"        '[ -x /usr/bin/zipod-ui ] && [ -s /usr/share/fonts/Inter-Regular.ttf ] && [ -s /usr/share/fonts/Inter-SemiBold.ttf ]'
+t "écran 640x1136"            '[ -c /dev/fb0 ] && [ "$(cat /sys/class/graphics/fb0/virtual_size)" = "640,1136" ]'
+t "tactile (pointeur absolu)" 'grep -q "^B: ABS=" /proc/bus/input/devices'
+t "boutons (clavier)"         'grep -q "Handlers=.*kbd" /proc/bus/input/devices'
+t "lancement de l'interface"  'zipod-ui >/dev/null 2>&1 & p=$!; sleep 5; kill -0 $p && kill $p'
+
 section "Réseau"
 if [ -e /sys/class/net/eth0 ]; then
     i=0

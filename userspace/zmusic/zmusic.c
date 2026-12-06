@@ -414,11 +414,16 @@ static void command(char *line, FILE *f)
         out(f, "ok\n");
     } else if (!strcmp(c, "next")) {
         int np = next_pos(1);
-        if (np >= 0) { qpos = np; if (state == STOPPED) state = PLAYING; gen++; }
+        if (np >= 0) {
+            qpos = np;
+            if (state == STOPPED) state = PLAYING;
+            gen++;
+            elapsed = duration = 0;      /* en pause : nouveau morceau, pas encore ouvert */
+        }
         out(f, "ok\n");
     } else if (!strcmp(c, "prev")) {
         if (elapsed > 3 || qpos <= 0) seek_to = 0;
-        else { qpos--; gen++; }
+        else { qpos--; gen++; elapsed = duration = 0; }
         if (state == STOPPED) { state = PLAYING; gen++; }
         out(f, "ok\n");
     } else if (!strcmp(c, "seek") && argc > 1) {

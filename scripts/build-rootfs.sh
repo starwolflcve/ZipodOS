@@ -29,6 +29,10 @@ ln -sfn /run "$R/var/run"
 ln -sfn /proc/mounts "$R/etc/mtab"
 install -m 0755 "$BUILD/userspace/zsplash" "$R/usr/bin/zsplash"
 install -m 0755 "$BUILD/userspace/zmusic" "$R/usr/bin/zmusic"
+# Interface graphique et sa police (Inter, licence OFL)
+install -m 0755 "$BUILD/userspace/zipod-ui" "$R/usr/bin/zipod-ui"
+install -D -m 0644 -t "$R/usr/share/fonts" "$BUILD/fonts/Inter-Regular.ttf" \
+    "$BUILD/fonts/Inter-SemiBold.ttf" "$BUILD/fonts/Inter-LICENSE.txt"
 # Son de test (3 s, 440 Hz) : vérifie la sortie audio sans musique copiée
 python3 "$TOP/scripts/gen-sounds.py" test "$R/usr/share/zipod/test.wav"
 chmod 0600 "$R/etc/shadow"

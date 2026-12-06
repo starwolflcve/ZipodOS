@@ -2,7 +2,7 @@
 
 ZipodOS fournit environ 400 commandes Linux standard via **BusyBox**. Il y
 ajoute de vrais outils compilés pour ARM et quelques scripts de compatibilité.
-`zipod-selftest` vérifie l'ensemble (97 tests), et `make test` le lance dans
+`zipod-selftest` vérifie l'ensemble (102 tests), et `make test` le lance dans
 QEMU.
 
 ## Gestion du système
@@ -44,6 +44,15 @@ QEMU.
 | État | **`zmusic status`** |
 | Après une copie | **`zmusic scan`** |
 | Stockage | **`zipod-storage status`**, `zipod-storage disk on/off` (mode disque USB, sur l'iPod) |
+
+## Interface graphique
+
+| Besoin | Commandes |
+|---|---|
+| Relancer l'interface | `killall zipod-ui` (init la relance aussitôt) |
+| Shell à l'écran au lieu de l'interface | paramètre kernel `zipod.noui` |
+
+L'interface elle-même est décrite dans [INTERFACE.md](INTERFACE.md).
 
 ## Disques
 

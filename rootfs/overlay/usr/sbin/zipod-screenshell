@@ -1,17 +1,27 @@
 #!/bin/sh
-# Shell interactif sur l'écran (tty1), lancé par init après le splash.
+# Écran de l'appareil (tty1), lancé et relancé par init après le splash.
 #
-# Si /dev/console est déjà l'écran (cas de l'iPod : console=tty0 seul), le
-# shell de la console occupe déjà tty1 : on ne lance rien pour éviter deux
-# shells sur le même terminal.
+# Normalement : l'interface graphique zipod-ui. Si elle est absente, ou si le
+# noyau a reçu zipod.noui, un shell texte à la place (comme avant l'interface).
+# Le shell reste toujours disponible sur la console série (et par USB).
 
+export PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+[ -f /etc/TZ ] && export TZ="$(cat /etc/TZ)"
+
+# Pas d'écran pendant l'autotest automatique
+grep -qw zipod.selftest /proc/cmdline && exec sleep 2147483647
+
+if [ -x /usr/bin/zipod-ui ] && [ -c /dev/fb0 ] && ! grep -qw zipod.noui /proc/cmdline; then
+    sleep 1                  # laisser le splash visible un instant
+    exec /usr/bin/zipod-ui
+fi
+
+# --- Repli : shell texte à l'écran -------------------------------------------
+# Si /dev/console est déjà l'écran, le shell de la console occupe déjà tty1.
 active=$(cat /sys/class/tty/console/active 2>/dev/null)
 case "${active##* }" in
     tty0|tty1|"") exec sleep 2147483647 ;;
 esac
-
-# Pas de shell à l'écran pendant l'autotest automatique
-grep -qw zipod.selftest /proc/cmdline && exec sleep 2147483647
 
 sleep 3                      # laisser le splash visible
 printf '\033[2J\033[H'       # effacer l'écran

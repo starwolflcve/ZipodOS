@@ -1,6 +1,6 @@
 # ZipodOS — configuration globale du build
 
-# Cible : qemu (vexpress-a9, Cortex-A9 émulé) ou n78 (iPod touch 5e gen.)
+# Cible : qemu (simulateur : machine virt, écran 640x1136) ou n78 (iPod touch 5e gen.)
 TARGET          ?= qemu
 
 # Versions des composants
@@ -13,6 +13,10 @@ NANO_VERSION    ?= 8.2
 HTOP_VERSION    ?= 3.3.0
 XZ_VERSION      ?= 5.6.3
 E2FSPROGS_VERSION ?= 1.47.1
+
+# Interface graphique : bibliothèque LVGL et police Inter
+LVGL_VERSION    ?= 9.2.2
+INTER_VERSION   ?= 4.1
 
 # Toolchain ARMv7 hard-float
 CROSS_COMPILE   ?= arm-linux-gnueabihf-
