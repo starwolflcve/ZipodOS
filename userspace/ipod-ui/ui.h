@@ -126,6 +126,10 @@ void diskmode_open(void);
 extern int diskmode_active;                    /* stockage prêté à l'ordinateur */
 void date_text(char *b, size_t n, const struct tm *tm);   /* « lundi 7 décembre » */
 
+/* ---- Écran de verrouillage (lock.c), façon iPhone 4 ------------------------ */
+void lock_show(void);                          /* au démarrage et à la mise en veille */
+int lock_active(void);
+
 /* ---- Musique (client du service zmusic) ---------------------------------- */
 struct song {
     int idx;                    /* numéro dans la bibliothèque de zmusic */

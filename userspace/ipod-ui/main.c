@@ -6,6 +6,7 @@
  *
  * Boutons de l'iPod touch 5 :
  *   bouton principal  1 appui : accueil (ou réveil) ; 2 appuis rapides : En écoute
+ *                     (sans effet sur l'écran verrouillé)
  *   marche/veille     appui court : veille/réveil ; maintenu 2 s : éteindre
  *   volume +/-        volume de la musique
  *   lecture/pause     télécommande du casque (et morceau précédent/suivant)
@@ -81,6 +82,7 @@ void hw_key(enum hw_key k, int value)
         if (repeat) break;
         if (sleeping) { hal_sleep(0); home_last = 0; break; }
         if (power_menu_active()) { power_menu_close(); break; }
+        if (lock_active()) break;               /* déverrouiller avec la glissière */
         if (home_last && tick_ms() - home_last < 450) {
             nowplaying_open();                   /* double appui : En écoute */
             home_last = 0;
@@ -112,13 +114,15 @@ void hw_key(enum hw_key k, int value)
 
 /* ---- Veille : écran éteint, la musique continue (comme un iPod) ---------
  * Écran noir + rétroéclairage coupé (c'est lui qui consomme sur l'iPod).
- * Le tactile est ignoré ; les boutons de volume et lecture restent actifs. */
+ * Le tactile est ignoré ; les boutons de volume et lecture restent actifs.
+ * L'écran de verrouillage est posé avant d'éteindre : il est là au réveil. */
 void hal_sleep(int on)
 {
     if (on == sleeping) return;
     sleeping = on;
     static int saved = -1;
     if (on) {
+        lock_show();
         saved = hal_brightness_get();
         if (saved >= 0) hal_brightness_set(0);
         lv_obj_remove_flag(lv_layer_sys(), LV_OBJ_FLAG_HIDDEN);   /* écran noir */
@@ -134,12 +138,14 @@ void hal_sleep(int on)
 
 int hal_sleeping(void) { return sleeping; }
 
+/* Mise en veille automatique : après le délai des Réglages, ou 10 s sur
+ * l'écran verrouillé, comme l'iPhone (« Jamais » : jamais, même verrouillé) */
 static void autosleep_timer(lv_timer_t *t)
 {
     (void)t;
-    if (!sleeping && autosleep_min > 0 &&
-        lv_display_get_inactive_time(NULL) > (uint32_t)autosleep_min * 60000)
-        hal_sleep(1);
+    if (sleeping || autosleep_min <= 0) return;
+    uint32_t limit = lock_active() ? 10000 : (uint32_t)autosleep_min * 60000;
+    if (lv_display_get_inactive_time(NULL) > limit) hal_sleep(1);
 }
 
 /* Journal de LVGL vers stderr, sans un faux message de Tiny TTF (LVGL 9.2) :
@@ -182,6 +188,7 @@ int main(int argc, char **argv)
     player_poll();
     lv_screen_load(home_create());
     statusbar_init();
+    lock_show();                                 /* comme l'iPhone : verrouillé au démarrage */
 
     for (;;) {
         uint32_t next = lv_timer_handler();

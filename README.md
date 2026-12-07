@@ -8,11 +8,14 @@ l'ordinateur pour y copier sa musique, puis on l'écoute partout, sans
 connexion. On pourra aussi y ajouter des jeux.
 
 > État : sous QEMU, le système démarre sur une interface tactile façon iPod
-> (accueil, Musique, En écoute, Jeux, Réglages). Il a aussi un shell complet,
-> le réseau, environ 400 commandes Linux et le lecteur de musique, validés par
-> un autotest. Le démarrage sur le vrai iPod demande encore le travail de bas
-> niveau décrit dans [docs/BOOT.md](docs/BOOT.md) et
-> [docs/HARDWARE.md](docs/HARDWARE.md). Prochaine étape : les jeux.
+> (écran de verrouillage, accueil avec widget de lecture et dock, Musique,
+> En écoute, Jeux, Réglages). Il a aussi un shell complet, le réseau, environ 400 commandes
+> Linux et le lecteur de musique, validés par un autotest. Sur le Mac,
+> `make sim` lance l'interface et la musique en quelques secondes. Pour le
+> vrai iPod, le DeviceTree d'Apple est extrait et le pilote du contrôleur
+> d'interruptions et du timer est écrit, mais rien n'a encore tourné sur
+> l'appareil (voir [docs/BOOT.md](docs/BOOT.md) et
+> [docs/HARDWARE.md](docs/HARDWARE.md)). Prochaine étape : les jeux.
 
 ## Architecture
 
@@ -112,27 +115,41 @@ Les images produites :
 
 ## Interface
 
-Après le splash, la fenêtre QEMU affiche l'écran de l'iPod (640×1136, en
-portrait). La souris joue le rôle du doigt : un clic touche, un glissé fait
+Après le splash, la fenêtre (QEMU ou simulateur) affiche l'écran de l'iPod
+(640×1136, en portrait). La souris joue le rôle du doigt : un clic touche, un glissé fait
 défiler, un glissé vers la droite revient en arrière. Le clavier remplace les
 boutons de l'iPod :
 
 | iPod | Touche |
 |---|---|
-| Bouton principal (retour à l'accueil, réveil) | Échap |
+| Bouton principal (retour à l'accueil, réveil ; sans effet si verrouillé) | Échap |
+| Bouton principal, deux appuis rapides : En écoute | Échap deux fois |
 | Marche/veille (la musique continue) | P |
+| Marche/veille maintenu 2 s : éteindre | P maintenu |
 | Volume + / − | Flèche haut / bas |
 | Lecture/pause | Espace |
 | Morceau suivant / précédent | Flèche droite / gauche |
 
-L'accueil donne accès à quatre applications :
+Au démarrage et à chaque réveil, l'écran de verrouillage rappelle celui de
+l'iPhone 4 : la date et l'heure en grand dans une barre de verre fumé, la
+molette d'un iPod en filigrane (ou les commandes du morceau en cours) et, en
+bas, la glissière « faire glisser pour déverrouiller » parcourue d'un
+reflet. On déverrouille en faisant glisser le bouton jusqu'au bout, et l'on
+retrouve l'écran quitté. Sans toucher, l'écran verrouillé s'éteint après 10 s.
+
+L'accueil montre la date et l'heure, le widget « En écoute » (morceau en
+cours, progression, lecture/pause, précédent/suivant) et, en bas, le dock
+des applications. Toucher le widget ouvre l'écran **En écoute** : pochette,
+progression, commandes, volume, aléatoire, répétition. Le dock contient :
 
 - **Musique** : artistes, albums, morceaux, lecture aléatoire ;
-- **En écoute** : pochette, progression, commandes, volume, aléatoire,
-  répétition ;
 - **Jeux** : les dossiers de `Jeux/` (le format des jeux reste à choisir) ;
 - **Réglages** : musique, mode disque, luminosité, mise en veille,
-  informations.
+  apparence (sombre ou claire), informations.
+
+Le style reprend les premiers iOS, dessiné à plat comme aujourd'hui : des
+gris, le noir du premier iPhone, et une seule couleur, le bleu, pour ce qui
+se touche.
 
 L'interface est conçue à partir des composants de l'iPod touch 5 (écran
 326 ppp, tactile, boutons, pas de GPU libre…). La liste des composants et
@@ -221,7 +238,8 @@ scripts/                  build-*.sh, run-qemu.sh, test-qemu.sh, ipod-disk.sh, d
   qemu-machine.sh         machine QEMU commune à run-qemu.sh et test-qemu.sh
   extract-devicetree.sh   DeviceTree Apple de l'iPod en texte (make devicetree)
   tools/                  outils Python : lecture d'archive à distance, img3, DeviceTree
-docs/                     commandes, interface, démarrage, matériel, DeviceTree Apple
+docs/                     commandes, interface, démarrage, matériel, DeviceTree Apple,
+                          mise au point de l'AIC
 ```
 
 ## Feuille de route
@@ -233,7 +251,7 @@ Le logiciel avance sous QEMU ; le matériel de l'iPod suit en parallèle.
 - [x] Toolchain, kernel, initramfs BusyBox, splash
 - [x] Commandes système complètes (réseau, journal, cron, utilisateurs, disques), autotest
 - [x] Musique : service de lecture `zmusic`, stockage `IPOD`, copie depuis l'ordinateur
-- [x] Interface graphique façon iPod : accueil, Musique (artistes, albums, morceaux), lecture en cours, réglages
+- [x] Interface graphique façon iPod : écran de verrouillage, accueil, Musique (artistes, albums, morceaux), lecture en cours, réglages, apparence sombre ou claire
 - [x] Simulateur sur le Mac (`make sim`) : l'interface et la musique sans QEMU
 - [ ] Jeux : format d'installation dans `Jeux/` et premiers jeux
 - [ ] Lecture AAC/M4A, pochettes d'album
