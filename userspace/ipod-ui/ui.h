@@ -12,38 +12,71 @@
 #ifndef IPOD_UI_H
 #define IPOD_UI_H
 
+#include <time.h>
+
 #include "lvgl.h"
 
-/* ---- Mise à l'échelle et dimensions (pixels de l'iPod, écran 640 de large) */
-extern int ui_scale_pct;                 /* 100 sur l'iPod */
+/* ---- Mise à l'échelle et dimensions (pixels de l'iPod, écran 640x1136) */
+extern int ui_scale_pct;                 /* 100 sur l'iPod ; calculé dans main.c */
 #define S(px) ((int32_t)((px) * ui_scale_pct / 100))
 
 #define STATUS_H   S(40)                 /* barre d'état */
-#define NAVBAR_H   S(88)                 /* barre de titre */
-#define ROW_H      S(104)                /* ligne de liste */
+#define NAVBAR_H   S(88)                 /* barre de titre (44 points, comme iOS) */
+#define ROW_H      S(88)                 /* ligne de liste (44 points, comme iOS) */
 #define MARGIN     S(32)
 
-/* ---- Couleurs d'ipodOS : bleu marine, bleu glacier, jaune citron -------
- * Bleu marine : les fonds. Bleu glacier : ce qui se touche (retour, curseurs).
- * Jaune citron : l'action principale (lecture) et les états actifs. */
-#define COL_NAVY      0x0A1F44           /* bleu marine (icônes sur fond clair) */
-#define COL_BG        0x081833
-#define COL_BG2       0x133366
-#define COL_SURFACE   0x0E2147
-#define COL_PRESSED   0x1B3768
-#define COL_SEP       0x1F3866
-#define COL_TEXT      0xFFFFFF
-#define COL_TEXT2     0x9FBAD6           /* texte secondaire, gris glacier */
-#define COL_ACCENT    0x8FD6F5           /* bleu glacier */
-#define COL_ICE_LIGHT 0xD4F1FC
-#define COL_BLUE      0x3F86CC           /* entre glacier et marine (dégradés) */
-#define COL_ACCENT2   0xFFE94A           /* jaune citron */
-#define COL_LEMON_DK  0xEFCF1F
+/* ---- Couleurs : des gris et une seule couleur -------------------------
+ * Inspirées des premiers iOS (le noir du premier iPhone, le bleu des
+ * curseurs et des interrupteurs, le rouge de « éteindre »), dessinées à
+ * plat, comme aujourd'hui. Tout est neutre sauf ce qui se touche et les
+ * états actifs, en bleu (COL_ACCENT). Seule couleur fixe : le rouge des
+ * actions sans retour. */
+#define COL_RED       0xFF3B30           /* « Éteindre » */
+
+/* Apparence (Réglages > Apparence), comme les deux faces de l'iPod touch 5 :
+ *   sombre : noir, texte blanc, bleu vif ;
+ *   claire : gris très clair et blanc, texte noir, bleu un peu plus foncé.
+ * Les styles sont posés à la création des écrans : changer d'apparence
+ * reconstruit l'interface (screens.c). */
+struct theme {
+    const char *name;                    /* « sombre », « clair » (fichier de réglages) */
+    int dark;
+    uint32_t bg, bg2;                    /* fond ; bas du dégradé de l'accueil */
+    uint32_t nav, nav2;                  /* barre de titre : dégradé léger, haut et bas */
+    uint32_t surface, pressed, sep;      /* lignes de liste, appui, séparateurs */
+    uint32_t text, text2;                /* texte ; texte secondaire */
+    uint32_t accent;                     /* la couleur : ce qui se touche, états actifs */
+    uint32_t card, card_pr;              /* widget « En écoute » de l'accueil, appuyé */
+    lv_opa_t card_opa, card_pr_opa, card_shadow;
+    uint32_t dock;                       /* dock des applications (verre) */
+    lv_opa_t dock_opa, dock_edge;        /* opacité du verre ; de son liseré clair */
+    uint32_t toast;                      /* fond des messages brefs (texte blanc) */
+    lv_opa_t veil_opa;                   /* voile du menu Éteindre (fond de l'écran) */
+};
+extern const struct theme theme_dark, theme_light;
+extern const struct theme *theme;        /* apparence en cours */
+void theme_load(void);                   /* au démarrage : apparence enregistrée */
+void theme_set(const struct theme *t);   /* applique et enregistre */
+
+#define COL_BG        (theme->bg)
+#define COL_BG2       (theme->bg2)
+#define COL_SURFACE   (theme->surface)
+#define COL_PRESSED   (theme->pressed)
+#define COL_SEP       (theme->sep)
+#define COL_TEXT      (theme->text)
+#define COL_TEXT2     (theme->text2)
+#define COL_ACCENT    (theme->accent)
 
 /* ---- Polices -------------------------------------------------------------- */
-enum { F_SMALL, F_SUB, F_BODY, F_BODY_B, F_TITLE, F_LARGE, F_CLOCK, F_ICON, F_ICON_L, F_COUNT };
+enum { F_SMALL, F_SUB, F_SLIDE, F_BODY, F_BODY_B, F_TITLE, F_LARGE, F_CLOCK, F_LOCKCLOCK,
+       F_ICON, F_ICON_L, F_COUNT };
 extern const lv_font_t *font[F_COUNT];
 void fonts_init(void);
+
+/* Grande horloge « 22:38 » : heures et minutes, et deux-points remontés au
+ * milieu des chiffres (Inter les place pour les minuscules, trop bas). */
+lv_obj_t *clock_create(lv_obj_t *parent, const lv_font_t *f, uint32_t color);
+void clock_set(lv_obj_t *clock, int hours, int minutes);
 
 /* ---- Navigation (pile d'écrans, comme sur l'iPod) ------------------------ */
 struct scr_info {                                 /* données d'un écran de la pile */
@@ -56,18 +89,29 @@ struct scr_info *screen_info(lv_obj_t *scr);
 void nav_push(lv_obj_t *scr);
 void nav_pop(void);
 void nav_home(void);
+void nav_replace(lv_obj_t *home, lv_obj_t *top);  /* nouvelle pile, en fondu */
 void navbar_set_action(lv_obj_t *scr, const char *symbol, lv_event_cb_t cb);
 
 /* ---- Éléments communs ---------------------------------------------------- */
 void one_line(lv_obj_t *label, const lv_font_t *f, int32_t width);
+/* Listes : les lignes qui se suivent forment un groupe. Sous un titre de
+ * section, le groupe est en retrait et arrondi (les Réglages de l'iPhone) ;
+ * sans titre (longues listes de morceaux), il prend toute la largeur. */
 lv_obj_t *list_section(lv_obj_t *parent, const char *title);
+lv_obj_t *list_group(lv_obj_t *parent);           /* groupe en cours, ou nouveau */
 lv_obj_t *list_row(lv_obj_t *parent, const char *text, const char *sub,
                    const char *right, lv_event_cb_t cb, void *data);
 lv_obj_t *list_note(lv_obj_t *parent, const char *text);
 lv_obj_t *round_button(lv_obj_t *parent, const char *symbol, const lv_font_t *f,
                        int size, lv_event_cb_t cb, void *data);
+void button_primary(lv_obj_t *b);                /* lecture : disque plein, couleur du texte */
+void slider_style(lv_obj_t *s);                  /* piste, remplissage bleu, bouton blanc */
+/* Icône d'application (musique, jeux, reglages), px x px pixels ; NULL si
+ * le fichier manque (l'appelant dessine alors une icône de secours). */
+const lv_image_dsc_t *app_icon(const char *name, int px);
 void statusbar_init(void);
 void statusbar_update(void);
+void statusbar_set_locked(int on);               /* cadenas au milieu */
 void toast(const char *text);
 
 /* ---- Écrans --------------------------------------------------------------- */
@@ -77,8 +121,10 @@ void music_open(void);
 void nowplaying_open(void);
 void games_open(void);
 void settings_open(void);
+lv_obj_t *settings_create(void);
 void diskmode_open(void);
 extern int diskmode_active;                    /* stockage prêté à l'ordinateur */
+void date_text(char *b, size_t n, const struct tm *tm);   /* « lundi 7 décembre » */
 
 /* ---- Musique (client du service zmusic) ---------------------------------- */
 struct song {

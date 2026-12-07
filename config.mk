@@ -21,4 +21,4 @@ INTER_VERSION   ?= 4.1
 # Toolchain ARMv7 hard-float
 CROSS_COMPILE   ?= arm-linux-gnueabihf-
 
-IPOD_VERSION   ?= 0.2-beta
+IPOD_VERSION   ?= 0.3-beta

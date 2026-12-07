@@ -39,6 +39,9 @@
 #define LV_TINY_TTF_FILE_SUPPORT 0
 #define LV_TINY_TTF_CACHE_GLYPH_CNT 512
 
+/* Images PNG (icônes d'applications, /usr/share/ipod-ui/icons) */
+#define LV_USE_LODEPNG 1
+
 #ifdef IPOD_SIM
 /* Simulateur sur ordinateur : écran et entrées par SDL3 (userspace/sim/hal-sim.c) */
 #define LV_USE_LINUX_FBDEV 0

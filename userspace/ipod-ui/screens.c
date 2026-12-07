@@ -27,6 +27,11 @@ static const char *jours[] = { "dimanche", "lundi", "mardi", "mercredi", "jeudi"
 static const char *mois[] = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet",
                               "août", "septembre", "octobre", "novembre", "décembre" };
 
+void date_text(char *b, size_t n, const struct tm *tm)
+{
+    snprintf(b, n, "%s %d %s", jours[tm->tm_wday], tm->tm_mday, mois[tm->tm_mon]);
+}
+
 /* ---- Icônes d'applications ------------------------------------------------ */
 static lv_obj_t *app_tile(lv_obj_t *parent, uint32_t c1, uint32_t c2, int size)
 {
@@ -79,13 +84,25 @@ static void gamepad(lv_obj_t *tile, int size, uint32_t bg)
     box(tile, 2 * u + 1, 2 * u + 1, 6 * u, 2 * u, bg, LV_RADIUS_CIRCLE);
 }
 
-/* ---- Accueil -------------------------------------------------------------- */
-static lv_obj_t *home_scr, *h_time, *h_date, *h_title, *h_sub, *h_play;
+/* ---- Accueil -------------------------------------------------------------
+ * De haut en bas : l'heure, le widget « En écoute » (morceau, progression,
+ * commandes ; le toucher ouvre l'écran En écoute) et le dock des
+ * applications, en bas de l'écran. */
+static lv_obj_t *home_scr, *h_time, *h_date;
+static lv_obj_t *h_title, *h_artist, *h_album, *h_bar, *h_elapsed, *h_left, *h_play;
 
 static void open_music(lv_event_t *e) { (void)e; music_open(); }
 static void open_now(lv_event_t *e) { (void)e; nowplaying_open(); }
 static void open_games(lv_event_t *e) { (void)e; games_open(); }
 static void open_settings(lv_event_t *e) { (void)e; settings_open(); }
+
+static void home_cmd(const char *cmd)
+{
+    zm_cmd("%s", cmd);
+    player_poll();
+    home_refresh();
+    statusbar_update();
+}
 
 static void on_home_play(lv_event_t *e)
 {
@@ -93,20 +110,37 @@ static void on_home_play(lv_event_t *e)
     if (player.state == 0 && player.index < 0) {
         if (!nsongs) { toast("Aucun morceau : copiez de la musique depuis l'ordinateur"); return; }
         zm_cmd("queue all");
-        zm_cmd("play 0");
+        home_cmd("play 0");
     } else {
-        zm_cmd("toggle");
+        home_cmd("toggle");
     }
-    player_poll();
-    home_refresh();
-    statusbar_update();
 }
 
-static void app(lv_obj_t *grid, const char *name, uint32_t c1, uint32_t c2,
+static void on_home_prev(lv_event_t *e) { (void)e; if (player.index >= 0) home_cmd("prev"); }
+static void on_home_next(lv_event_t *e) { (void)e; if (player.index >= 0) home_cmd("next"); }
+
+/* Icône d'application : l'image de /usr/share/ipod-ui/icons, ou à défaut
+ * une icône dessinée (dégradé et symbole). */
+static lv_obj_t *app_image(lv_obj_t *parent, const char *file, int size)
+{
+    const lv_image_dsc_t *d = app_icon(file, size);
+    if (!d) return NULL;
+    lv_obj_t *img = lv_image_create(parent);
+    lv_image_set_src(img, d);
+    lv_obj_set_style_radius(img, size * 22 / 100, 0);    /* pour l'ombre */
+    lv_obj_set_style_shadow_width(img, S(24), 0);
+    lv_obj_set_style_shadow_opa(img, LV_OPA_30, 0);
+    lv_obj_set_style_shadow_offset_y(img, S(6), 0);
+    return img;
+}
+
+/* Icône du dock, sans nom dessous : la cellule, un peu plus grande que
+ * l'icône, est la zone à toucher */
+static void app(lv_obj_t *dock, const char *file, uint32_t c1, uint32_t c2,
                 const char *symbol, uint32_t icon, lv_event_cb_t cb)
 {
-    lv_obj_t *cell = lv_obj_create(grid);
-    lv_obj_set_size(cell, S(136), S(180));
+    lv_obj_t *cell = lv_obj_create(dock);
+    lv_obj_set_size(cell, S(136), S(136));
     lv_obj_set_style_bg_opa(cell, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(cell, 0, 0);
     lv_obj_set_style_pad_all(cell, 0, 0);
@@ -114,16 +148,23 @@ static void app(lv_obj_t *grid, const char *name, uint32_t c1, uint32_t c2,
     lv_obj_add_event_cb(cell, cb, LV_EVENT_CLICKED, NULL);
     lv_obj_set_style_opa(cell, LV_OPA_70, LV_STATE_PRESSED);
 
-    lv_obj_t *t = app_tile(cell, c1, c2, S(120));
-    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_t *t = app_image(cell, file, S(120));
+    if (!t) {
+        t = app_tile(cell, c1, c2, S(120));
+        if (symbol) glyph(t, symbol, icon);
+        else gamepad(t, S(120), c2);
+    }
+    lv_obj_center(t);
     lv_obj_remove_flag(t, LV_OBJ_FLAG_CLICKABLE);
-    if (symbol) glyph(t, symbol, icon);
-    else gamepad(t, S(120), c2);
+}
 
-    lv_obj_t *l = lv_label_create(cell);
-    lv_label_set_text(l, name);
+static lv_obj_t *small_text(lv_obj_t *parent, lv_align_t align, int x, int y)
+{
+    lv_obj_t *l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, font[F_SMALL], 0);
-    lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -S(8));
+    lv_obj_set_style_text_color(l, lv_color_hex(COL_TEXT2), 0);
+    lv_obj_align(l, align, x, y);
+    return l;
 }
 
 static void home_tick(lv_timer_t *t)
@@ -134,6 +175,19 @@ static void home_tick(lv_timer_t *t)
     statusbar_update();
     home_refresh();
 }
+
+/* L'accueil est recréé au changement d'apparence : l'ancien emporte son
+ * minuteur ; home_scr ne désigne plus que le dernier créé. */
+static void home_deleted(lv_event_t *e)
+{
+    lv_timer_delete(lv_event_get_user_data(e));
+    if (lv_event_get_target_obj(e) == home_scr) home_scr = NULL;
+}
+
+#define DOCK_H     S(164)
+#define DOCK_GAP   S(20)                 /* entre le dock et le bas de l'écran */
+#define WIDGET_H   S(420)
+#define CLOCK_H    S(232)                /* de la date au filet sous l'heure */
 
 lv_obj_t *home_create(void)
 {
@@ -146,67 +200,122 @@ lv_obj_t *home_create(void)
     lv_obj_set_style_text_font(s, font[F_BODY], 0);
     lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* horloge */
-    h_time = lv_label_create(s);
-    lv_obj_set_style_text_font(h_time, font[F_CLOCK], 0);
-    lv_obj_align(h_time, LV_ALIGN_TOP_MID, 0, S(100));
-    h_date = lv_label_create(s);
-    lv_obj_set_style_text_color(h_date, lv_color_hex(COL_TEXT2), 0);
-    lv_obj_align(h_date, LV_ALIGN_TOP_MID, 0, S(290));
+    /* L'heure, le widget et le dock se partagent la hauteur : trois espaces
+     * égaux (sous la barre d'état, entre l'heure et le widget, au-dessus du
+     * dock), quelle que soit la hauteur de l'écran. */
+    int32_t dock_top = lv_display_get_vertical_resolution(NULL) - DOCK_GAP - DOCK_H;
+    int32_t gap = (dock_top - STATUS_H - CLOCK_H - WIDGET_H) / 3;
+    if (gap < S(16)) gap = S(16);
+    int32_t y = STATUS_H + gap;
 
-    /* applications */
-    lv_obj_t *grid = lv_obj_create(s);
-    lv_obj_set_size(grid, LV_PCT(100), S(200));
-    lv_obj_align(grid, LV_ALIGN_TOP_MID, 0, S(440));
-    lv_obj_set_style_bg_opa(grid, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(grid, 0, 0);
-    lv_obj_set_style_pad_all(grid, 0, 0);
-    lv_obj_set_style_pad_hor(grid, S(16), 0);
-    lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(grid, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_remove_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
-    app(grid, "Musique", 0xFFF27A, 0xFFD21F, LV_SYMBOL_AUDIO, COL_NAVY, open_music);
-    app(grid, "En écoute", COL_ICE_LIGHT, 0x6EC3EC, LV_SYMBOL_PLAY, COL_NAVY, open_now);
-    app(grid, "Jeux", 0x4FA8E0, 0x1E5AA8, NULL, 0, open_games);
-    app(grid, "Réglages", 0x5B7398, 0x2C4268, LV_SYMBOL_SETTINGS, 0xFFFFFF, open_settings);
+    /* date (jour en gras), puis l'horloge en chiffres fins, soulignée d'un filet */
+    h_date = lv_spangroup_create(s);
+    lv_spangroup_set_mode(h_date, LV_SPAN_MODE_EXPAND);
+    lv_obj_align(h_date, LV_ALIGN_TOP_MID, 0, y);
+    lv_span_t *sp = lv_spangroup_new_span(h_date);         /* jour */
+    lv_style_set_text_font(lv_span_get_style(sp), font[F_BODY_B]);
+    lv_style_set_text_color(lv_span_get_style(sp), lv_color_hex(COL_TEXT));
+    sp = lv_spangroup_new_span(h_date);                    /* date */
+    lv_style_set_text_font(lv_span_get_style(sp), font[F_BODY]);
+    lv_style_set_text_color(lv_span_get_style(sp), lv_color_hex(COL_TEXT2));
+    h_time = clock_create(s, font[F_CLOCK], COL_TEXT);
+    lv_obj_align(h_time, LV_ALIGN_TOP_MID, 0, y + S(24));
+    lv_obj_t *rule = lv_obj_create(s);
+    lv_obj_set_size(rule, S(56), S(4));
+    lv_obj_align(rule, LV_ALIGN_TOP_MID, 0, y + CLOCK_H - S(4));
+    lv_obj_set_style_radius(rule, S(2), 0);
+    lv_obj_set_style_bg_color(rule, lv_color_hex(COL_ACCENT), 0);
+    lv_obj_set_style_border_width(rule, 0, 0);
+    lv_obj_remove_flag(rule, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
 
-    /* carte « lecture en cours » */
-    lv_obj_t *card = lv_obj_create(s);
-    lv_obj_set_size(card, S(576), S(200));
-    lv_obj_align(card, LV_ALIGN_BOTTOM_MID, 0, -S(90));
-    lv_obj_set_style_radius(card, S(36), 0);
-    lv_obj_set_style_bg_color(card, lv_color_hex(0x000000), 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_30, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_50, LV_STATE_PRESSED);
-    lv_obj_set_style_border_width(card, 0, 0);
-    lv_obj_set_style_pad_all(card, S(24), 0);
-    lv_obj_remove_flag(card, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_event_cb(card, open_now, LV_EVENT_CLICKED, NULL);
+    /* dock : les applications, en bas de l'écran */
+    lv_obj_t *dock = lv_obj_create(s);
+    lv_obj_set_size(dock, S(592), DOCK_H);
+    lv_obj_align(dock, LV_ALIGN_BOTTOM_MID, 0, -DOCK_GAP);
+    lv_obj_set_style_radius(dock, S(44), 0);
+    lv_obj_set_style_bg_color(dock, lv_color_hex(theme->dock), 0);
+    lv_obj_set_style_bg_opa(dock, theme->dock_opa, 0);
+    lv_obj_set_style_border_width(dock, theme->dock_edge ? 1 : 0, 0);   /* bord du verre */
+    lv_obj_set_style_border_color(dock, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(dock, theme->dock_edge, 0);
+    lv_obj_set_style_pad_all(dock, 0, 0);
+    lv_obj_set_flex_flow(dock, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(dock, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_remove_flag(dock, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    /* icônes de secours (fichier absent) : noires, comme les vraies */
+    app(dock, "musique", 0x3A3A3C, 0x1C1C1E, LV_SYMBOL_AUDIO, 0xFFFFFF, open_music);
+    app(dock, "jeux", 0x3A3A3C, 0x1C1C1E, NULL, 0, open_games);
+    app(dock, "reglages", 0x3A3A3C, 0x1C1C1E, LV_SYMBOL_SETTINGS, 0xFFFFFF, open_settings);
 
-    lv_obj_t *art = app_tile(card, COL_ICE_LIGHT, COL_BLUE, S(152));
+    /* widget « En écoute », entre l'heure et le dock */
+    lv_obj_t *w = lv_obj_create(s);
+    lv_obj_set_size(w, S(576), WIDGET_H);
+    lv_obj_align(w, LV_ALIGN_TOP_MID, 0, y + CLOCK_H + gap);
+    lv_obj_set_style_radius(w, S(36), 0);
+    lv_obj_set_style_bg_color(w, lv_color_hex(theme->card), 0);
+    lv_obj_set_style_bg_opa(w, theme->card_opa, 0);
+    lv_obj_set_style_bg_color(w, lv_color_hex(theme->card_pr), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(w, theme->card_pr_opa, LV_STATE_PRESSED);
+    if (theme->card_shadow) {              /* apparence claire : widget posé sur le fond */
+        lv_obj_set_style_shadow_width(w, S(40), 0);
+        lv_obj_set_style_shadow_offset_y(w, S(8), 0);
+        lv_obj_set_style_shadow_color(w, lv_color_black(), 0);
+        lv_obj_set_style_shadow_opa(w, theme->card_shadow, 0);
+    }
+    lv_obj_set_style_border_width(w, 0, 0);
+    lv_obj_set_style_pad_all(w, S(28), 0);
+    lv_obj_remove_flag(w, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(w, open_now, LV_EVENT_CLICKED, NULL);
+
+    /* pochette par défaut : un carré gris et une note, comme les premiers iOS */
+    lv_obj_t *art = app_tile(w, COL_SEP, COL_PRESSED, S(150));
+    lv_obj_set_style_radius(art, S(16), 0);
     lv_obj_set_style_shadow_width(art, 0, 0);
-    lv_obj_align(art, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_align(art, LV_ALIGN_TOP_LEFT, 0, 0);
     lv_obj_remove_flag(art, LV_OBJ_FLAG_CLICKABLE);
-    glyph(art, LV_SYMBOL_AUDIO, COL_NAVY);
+    glyph(art, LV_SYMBOL_AUDIO, COL_TEXT2);
 
-    h_title = lv_label_create(card);
-    one_line(h_title, font[F_BODY_B], S(236));
-    lv_obj_align(h_title, LV_ALIGN_LEFT_MID, S(176), -S(22));
-    h_sub = lv_label_create(card);
-    one_line(h_sub, font[F_SUB], S(236));
-    lv_obj_set_style_text_color(h_sub, lv_color_hex(COL_TEXT2), 0);
-    lv_obj_align(h_sub, LV_ALIGN_LEFT_MID, S(176), S(26));
+    h_title = lv_label_create(w);
+    one_line(h_title, font[F_BODY_B], S(346));
+    lv_obj_align(h_title, LV_ALIGN_TOP_LEFT, S(174), S(14));
+    h_artist = lv_label_create(w);
+    one_line(h_artist, font[F_SUB], S(346));
+    lv_obj_align(h_artist, LV_ALIGN_TOP_LEFT, S(174), S(64));
+    h_album = lv_label_create(w);
+    one_line(h_album, font[F_SUB], S(346));
+    lv_obj_set_style_text_color(h_album, lv_color_hex(COL_TEXT2), 0);
+    lv_obj_align(h_album, LV_ALIGN_TOP_LEFT, S(174), S(102));
 
-    h_play = round_button(card, LV_SYMBOL_PLAY, font[F_ICON], S(96), on_home_play, NULL);
-    lv_obj_set_style_bg_color(h_play, lv_color_hex(COL_ACCENT2), 0);
-    lv_obj_set_style_bg_color(h_play, lv_color_hex(COL_LEMON_DK), LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(h_play, LV_OPA_COVER, 0);
-    lv_obj_set_style_text_color(lv_obj_get_child(h_play, 0), lv_color_hex(COL_NAVY), 0);
-    lv_obj_align(h_play, LV_ALIGN_RIGHT_MID, 0, 0);
+    /* progression (pour avancer dans le morceau : l'écran En écoute) */
+    h_bar = lv_bar_create(w);
+    lv_obj_set_size(h_bar, S(520), S(8));
+    lv_obj_align(h_bar, LV_ALIGN_TOP_MID, 0, S(176));
+    lv_obj_set_style_bg_color(h_bar, lv_color_hex(COL_SEP), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(h_bar, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(h_bar, lv_color_hex(COL_TEXT), LV_PART_INDICATOR);
+    lv_obj_remove_flag(h_bar, LV_OBJ_FLAG_CLICKABLE);
+    h_elapsed = small_text(w, LV_ALIGN_TOP_LEFT, 0, S(194));
+    h_left = small_text(w, LV_ALIGN_TOP_RIGHT, 0, S(194));
 
-    lv_timer_create(home_tick, 1000, NULL);
+    /* commandes */
+    lv_obj_t *b = round_button(w, LV_SYMBOL_PREV, font[F_ICON_L], S(100), on_home_prev, NULL);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, -S(160), -S(6));
+    b = round_button(w, LV_SYMBOL_NEXT, font[F_ICON_L], S(100), on_home_next, NULL);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, S(160), -S(6));
+    h_play = round_button(w, LV_SYMBOL_PLAY, font[F_ICON_L], S(112), on_home_play, NULL);
+    button_primary(h_play);
+    lv_obj_align(h_play, LV_ALIGN_BOTTOM_MID, 0, 0);
+
+    lv_timer_t *tick = lv_timer_create(home_tick, 1000, NULL);
+    lv_obj_add_event_cb(s, home_deleted, LV_EVENT_DELETE, tick);
     home_refresh();
     return s;
+}
+
+static void mmss(char *b, size_t n, double sec)
+{
+    int t = sec > 0 ? (int)sec : 0;
+    snprintf(b, n, "%d:%02d", t / 60, t % 60);
 }
 
 void home_refresh(void)
@@ -215,15 +324,40 @@ void home_refresh(void)
     time_t now = time(NULL);
     struct tm tm;
     localtime_r(&now, &tm);
-    lv_label_set_text_fmt(h_time, "%02d:%02d", tm.tm_hour, tm.tm_min);
-    lv_label_set_text_fmt(h_date, "%s %d %s", jours[tm.tm_wday], tm.tm_mday, mois[tm.tm_mon]);
-    if (player.index >= 0 && player.state) {
+    clock_set(h_time, tm.tm_hour, tm.tm_min);
+    static lv_obj_t *date_obj;                 /* date écrite une fois par jour */
+    static int date_day = -1;
+    if (date_obj != h_date || date_day != tm.tm_yday) {
+        char j[16], d[32];
+        snprintf(j, sizeof j, "%s", jours[tm.tm_wday]);
+        j[0] -= 'a' - 'A';                     /* « Lundi » */
+        snprintf(d, sizeof d, " %d %s", tm.tm_mday, mois[tm.tm_mon]);
+        lv_span_set_text(lv_spangroup_get_child(h_date, 0), j);
+        lv_span_set_text(lv_spangroup_get_child(h_date, 1), d);
+        lv_spangroup_refr_mode(h_date);
+        date_obj = h_date;
+        date_day = tm.tm_yday;
+    }
+    char a[16] = "", r[16] = "";
+    int dur = (int)player.duration, playing = player.index >= 0 && player.state;
+    /* artiste en texte ; sans lecture, le nombre de morceaux en texte secondaire */
+    lv_obj_set_style_text_color(h_artist, lv_color_hex(playing ? COL_TEXT : COL_TEXT2), 0);
+    if (playing) {
         lv_label_set_text(h_title, player.title);
-        lv_label_set_text_fmt(h_sub, "%s", player.artist);
+        lv_label_set_text(h_artist, player.artist);
+        lv_label_set_text(h_album, player.album);
+        mmss(a, sizeof a, player.elapsed);
+        if (dur > 0) { r[0] = '-'; mmss(r + 1, sizeof r - 1, player.duration - player.elapsed); }
     } else {
         lv_label_set_text(h_title, "Aucune lecture");
-        lv_label_set_text_fmt(h_sub, nsongs ? "%d morceaux" : "Bibliothèque vide", nsongs);
+        lv_label_set_text_fmt(h_artist, nsongs > 1 ? "%d morceaux" : nsongs ? "%d morceau" : "Bibliothèque vide", nsongs);
+        lv_label_set_text(h_album, nsongs ? "Touchez " LV_SYMBOL_PLAY " pour écouter" : "");
+        dur = 0;
     }
+    lv_bar_set_range(h_bar, 0, dur > 0 ? dur : 1);
+    lv_bar_set_value(h_bar, dur > 0 ? (int)player.elapsed : 0, LV_ANIM_OFF);
+    lv_label_set_text(h_elapsed, a);
+    lv_label_set_text(h_left, r);
     lv_label_set_text(lv_obj_get_child(h_play, 0), player.state == 1 ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
 }
 
@@ -441,11 +575,13 @@ void games_open(void)
         n++;
     }
     if (d) closedir(d);
-    if (!n) {
-        lv_obj_t *t = app_tile(c, 0x22C55E, 0x0D9488, S(200));
+    if (!n) {                                  /* l'icône du dock, en grand */
+        lv_obj_t *t = app_image(c, "jeux", S(200));
+        if (!t) {
+            t = app_tile(c, 0x3A3A3C, 0x1C1C1E, S(200));
+            gamepad(t, S(200), 0x1C1C1E);
+        }
         lv_obj_set_style_margin_top(t, S(120), 0);
-        lv_obj_set_style_align(t, LV_ALIGN_TOP_MID, 0);
-        gamepad(t, S(200), 0x0D9488);
         lv_obj_set_flex_align(c, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_t *l = lv_label_create(c);
         lv_label_set_text(l, "Aucun jeu installé");
@@ -520,7 +656,131 @@ static void info_row(lv_obj_t *c, const char *k, const char *v)
     list_row(c, k, NULL, v, NULL, NULL);
 }
 
+/* ---- Apparence : deux iPod miniatures, face avant noire ou blanche ------- */
+static void appearance_rebuild(void *p)
+{
+    (void)p;
+    struct scr_info *in = screen_info(lv_screen_active());
+    int32_t y = in ? lv_obj_get_scroll_y(in->content) : 0;
+    statusbar_init();
+    lv_obj_t *s = settings_create();
+    nav_replace(home_create(), s);
+    lv_obj_update_layout(s);
+    lv_obj_scroll_to_y(screen_content(s), y, LV_ANIM_OFF);   /* même position */
+}
+
+static void on_appearance(lv_event_t *e)
+{
+    const struct theme *t = lv_event_get_user_data(e);
+    /* rien si c'est déjà l'apparence, ou si l'écran est en train de partir */
+    if (t == theme || lv_obj_get_screen(lv_event_get_target_obj(e)) != lv_screen_active())
+        return;
+    theme_set(t);
+    lv_async_call(appearance_rebuild, NULL);   /* pas dans l'écran qu'on supprime */
+}
+
+static lv_obj_t *mini(lv_obj_t *parent, int w, int h, int x, int y, uint32_t col,
+                      lv_opa_t opa, int radius)
+{
+    lv_obj_t *b = box(parent, w, h, x, y, col, radius);
+    lv_obj_set_style_bg_opa(b, opa, 0);
+    return b;
+}
+
+static void appearance_choice(lv_obj_t *parent, const struct theme *t, const char *name)
+{
+    int sel = t == theme;
+    lv_obj_t *cell = lv_obj_create(parent);
+    lv_obj_set_size(cell, S(220), S(380));
+    lv_obj_set_style_bg_opa(cell, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(cell, 0, 0);
+    lv_obj_set_style_pad_all(cell, 0, 0);
+    lv_obj_set_style_opa(cell, LV_OPA_70, LV_STATE_PRESSED);
+    lv_obj_remove_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(cell, on_appearance, LV_EVENT_CLICKED, (void *)t);
+
+    /* l'iPod : face avant noire (sombre) ou blanche (claire), écran, bouton principal */
+    lv_obj_t *body = lv_obj_create(cell);
+    lv_obj_set_size(body, S(132), S(250));
+    lv_obj_align(body, LV_ALIGN_TOP_MID, 0, S(8));
+    lv_obj_set_style_radius(body, S(22), 0);
+    lv_obj_set_style_bg_color(body, lv_color_hex(t->dark ? 0x1C1C1E : 0xFFFFFF), 0);
+    lv_obj_set_style_border_color(body, lv_color_hex(sel ? COL_ACCENT : COL_SEP), 0);
+    lv_obj_set_style_border_width(body, sel ? S(5) : 2, 0);
+    lv_obj_set_style_pad_all(body, 0, 0);
+    lv_obj_remove_flag(body, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *ecran = mini(body, S(108), S(184), 0, -S(4), t->bg, LV_OPA_COVER, S(4));
+    lv_obj_set_style_bg_grad_color(ecran, lv_color_hex(t->bg2), 0);
+    lv_obj_set_style_bg_grad_dir(ecran, LV_GRAD_DIR_VER, 0);
+    lv_obj_t *bouton = mini(body, S(16), S(16), 0, S(107), 0, LV_OPA_TRANSP, LV_RADIUS_CIRCLE);
+    lv_obj_set_style_border_width(bouton, 2, 0);
+    lv_obj_set_style_border_color(bouton, lv_color_hex(t->dark ? 0x3A3A3C : 0xD1D1D6), 0);
+
+    /* l'accueil en miniature : date, heure, widget En écoute, dock */
+    mini(ecran, S(30), S(5), 0, -S(76), t->text2, LV_OPA_COVER, S(3));
+    mini(ecran, S(48), S(12), 0, -S(62), t->text, LV_OPA_COVER, S(6));
+    lv_obj_t *w = mini(ecran, S(92), S(62), 0, -S(6), t->card, t->card_opa, S(8));
+    mini(w, S(18), S(18), -S(28), -S(14), t->sep, LV_OPA_COVER, S(3));
+    mini(w, S(40), S(6), S(12), -S(18), t->text, LV_OPA_COVER, S(3));
+    mini(w, S(28), S(5), S(6), -S(8), t->text2, LV_OPA_COVER, S(3));
+    mini(w, S(76), S(3), 0, S(5), t->sep, LV_OPA_COVER, 0);
+    mini(w, S(14), S(14), 0, S(19), t->text, LV_OPA_COVER, LV_RADIUS_CIRCLE);
+    lv_obj_t *dock = mini(ecran, S(100), S(28), 0, S(74), t->dock, t->dock_opa, S(8));
+    static const char *const files[] = { "musique", "jeux", "reglages" };
+    static const uint32_t colors[] = { 0x2C2C2E, 0x2C2C2E, 0x2C2C2E };
+    for (int i = 0; i < 3; i++) {
+        const lv_image_dsc_t *d = app_icon(files[i], S(18));
+        if (d) {
+            lv_obj_t *img = lv_image_create(dock);
+            lv_image_set_src(img, d);
+            lv_obj_align(img, LV_ALIGN_CENTER, S(-28 + 28 * i), 0);
+        } else {
+            mini(dock, S(18), S(18), S(-28 + 28 * i), 0, colors[i], LV_OPA_COVER, S(5));
+        }
+    }
+
+    lv_obj_t *l = lv_label_create(cell);
+    lv_label_set_text(l, name);
+    lv_obj_align(l, LV_ALIGN_TOP_MID, 0, S(276));
+
+    /* case à cocher ronde, comme les choix de l'iPod */
+    lv_obj_t *c = mini(cell, S(44), S(44), 0, S(158), sel ? COL_ACCENT : 0,
+                       sel ? LV_OPA_COVER : LV_OPA_TRANSP, LV_RADIUS_CIRCLE);
+    if (sel) {
+        lv_obj_t *ok = lv_label_create(c);
+        lv_label_set_text(ok, LV_SYMBOL_OK);
+        lv_obj_set_style_text_font(ok, font[F_SMALL], 0);
+        lv_obj_set_style_text_color(ok, lv_color_hex(COL_BG), 0);
+        lv_obj_center(ok);
+    } else {
+        lv_obj_set_style_border_width(c, 2, 0);
+        lv_obj_set_style_border_color(c, lv_color_hex(COL_TEXT2), 0);
+    }
+}
+
+static void appearance_section(lv_obj_t *c)
+{
+    list_section(c, "Apparence");
+    lv_obj_t *row = lv_obj_create(list_group(c));
+    lv_obj_set_size(row, LV_PCT(100), S(400));
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_radius(row, 0, 0);
+    lv_obj_set_style_border_width(row, 0, 0);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_pad_top(row, S(20), 0);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    appearance_choice(row, &theme_dark, "Sombre");
+    appearance_choice(row, &theme_light, "Clair");
+}
+
 void settings_open(void)
+{
+    nav_push(settings_create());
+}
+
+lv_obj_t *settings_create(void)
 {
     lv_obj_t *scr = screen_new("Réglages", "Accueil");
     lv_obj_t *c = screen_content(scr);
@@ -533,7 +793,8 @@ void settings_open(void)
     lv_obj_set_size(sw, S(100), S(56));
     lv_obj_align(sw, LV_ALIGN_RIGHT_MID, 0, 0);
     lv_obj_set_style_bg_color(sw, lv_color_hex(COL_SEP), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(sw, lv_color_hex(COL_ACCENT2), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(sw, lv_color_hex(COL_ACCENT), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(sw, lv_color_white(), LV_PART_KNOB);
     if (player.shuffle) lv_obj_add_state(sw, LV_STATE_CHECKED);
     lv_obj_add_event_cb(sw, on_shuffle, LV_EVENT_VALUE_CHANGED, NULL);
     list_row(c, "Répétition", NULL, repeat_txt[player.repeat % 3], on_repeat, NULL);
@@ -548,7 +809,8 @@ void settings_open(void)
     if (br >= 0) {
         row = list_row(c, "Luminosité", NULL, NULL, NULL, NULL);
         lv_obj_t *sl = lv_slider_create(row);
-        lv_obj_set_width(sl, S(300));
+        lv_obj_set_width(sl, S(260));
+        slider_style(sl);                            /* comme les curseurs d'En écoute */
         lv_obj_align(sl, LV_ALIGN_RIGHT_MID, -S(16), 0);
         lv_slider_set_range(sl, 5, 100);
         lv_slider_set_value(sl, br, LV_ANIM_OFF);
@@ -558,6 +820,8 @@ void settings_open(void)
     }
     sleep_label(b, sizeof b);
     list_row(c, "Mise en veille", NULL, b, on_autosleep, NULL);
+
+    appearance_section(c);
 
     list_section(c, "Informations");
     char pretty[128] = "ipodOS";
@@ -583,7 +847,7 @@ void settings_open(void)
     }
     snprintf(b, sizeof b, "%d", nsongs);
     info_row(c, "Morceaux", b);
-    nav_push(scr);
+    return scr;
 }
 
 /* ---- Mode disque : l'ordinateur voit le stockage comme une clé USB -------- */
@@ -620,8 +884,9 @@ void diskmode_open(void)
     lv_obj_set_style_text_color(scr, lv_color_hex(COL_TEXT), 0);
     lv_obj_set_flex_flow(scr, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(scr, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_t *t = app_tile(scr, COL_ICE_LIGHT, 0x6EC3EC, S(200));
-    glyph(t, LV_SYMBOL_USB, COL_NAVY);
+    lv_obj_t *t = app_tile(scr, COL_SURFACE, COL_SURFACE, S(200));
+    lv_obj_set_style_shadow_opa(t, theme->dark ? LV_OPA_TRANSP : LV_OPA_10, 0);
+    glyph(t, LV_SYMBOL_USB, COL_ACCENT);
     lv_obj_t *l = lv_label_create(scr);
     lv_label_set_text(l, "Mode disque");
     lv_obj_set_style_text_font(l, font[F_LARGE], 0);
@@ -633,11 +898,11 @@ void diskmode_open(void)
     lv_obj_t *b = lv_button_create(scr);
     lv_obj_set_size(b, S(400), S(100));
     lv_obj_set_style_radius(b, S(50), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(COL_ACCENT2), 0);
-    lv_obj_set_style_bg_color(b, lv_color_hex(COL_LEMON_DK), LV_STATE_PRESSED);
+    lv_obj_set_style_bg_color(b, lv_color_hex(COL_ACCENT), 0);
+    lv_obj_set_style_shadow_width(b, 0, 0);
     lv_obj_set_style_margin_top(b, S(60), 0);
     lv_obj_t *bl = lv_label_create(b);
-    lv_obj_set_style_text_color(bl, lv_color_hex(COL_NAVY), 0);
+    lv_obj_set_style_text_color(bl, lv_color_white(), 0);
     lv_label_set_text(bl, "Terminer");
     lv_obj_set_style_text_font(bl, font[F_BODY_B], 0);
     lv_obj_center(bl);
@@ -709,7 +974,7 @@ void power_menu_open(void)
     lv_obj_set_style_radius(p, 0, 0);
     lv_obj_set_style_border_width(p, 0, 0);
     lv_obj_set_style_bg_color(p, lv_color_hex(COL_BG), 0);
-    lv_obj_set_style_bg_opa(p, LV_OPA_90, 0);
+    lv_obj_set_style_bg_opa(p, theme->veil_opa, 0);
     lv_obj_set_style_text_color(p, lv_color_hex(COL_TEXT), 0);
     lv_obj_set_flex_flow(p, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(p, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -720,12 +985,12 @@ void power_menu_open(void)
     lv_obj_t *l = lv_label_create(p);
     lv_label_set_text(l, LV_SYMBOL_POWER);
     lv_obj_set_style_text_font(l, font[F_ICON_L], 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(COL_ACCENT2), 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(COL_TEXT2), 0);
     l = lv_label_create(p);
     lv_label_set_text(l, "Éteindre l'iPod ?");
     lv_obj_set_style_text_font(l, font[F_TITLE], 0);
     l = list_note(p, "La musique s'arrête et l'écran s'éteint.");
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-    power_button(p, LV_SYMBOL_POWER "  Éteindre", COL_ACCENT2, COL_NAVY, on_power_off);
+    power_button(p, LV_SYMBOL_POWER "  Éteindre", COL_RED, 0xFFFFFF, on_power_off);
     power_button(p, "Annuler", COL_PRESSED, COL_TEXT, on_power_cancel);
 }

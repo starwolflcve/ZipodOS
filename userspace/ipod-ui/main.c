@@ -159,12 +159,14 @@ int main(int argc, char **argv)
     lv_tick_set_cb(tick_ms);
     lv_display_t *disp = hal_init(argc, argv);
     if (!disp) return 1;
-    int32_t w = lv_display_get_horizontal_resolution(disp);
-    ui_scale_pct = w * 100 / 640;            /* 100 % sur l'iPod (640 px de large) */
+    /* Échelle de l'interface, dessinée pour l'écran de l'iPod (640x1136) :
+     * 100 % sur l'iPod. Sur un autre écran, la plus petite des deux échelles
+     * (largeur, hauteur), pour que chaque écran tienne en entier. */
+    int32_t sw = lv_display_get_horizontal_resolution(disp) * 100 / 640;
+    int32_t sh = lv_display_get_vertical_resolution(disp) * 100 / 1136;
+    ui_scale_pct = sw < sh ? sw : sh;
     if (ui_scale_pct < 40) ui_scale_pct = 40;
-    /* thème LVGL aux couleurs d'ipodOS, pour les éléments non stylés à la main */
-    lv_display_set_theme(disp, lv_theme_default_init(disp, lv_color_hex(COL_ACCENT),
-                                                     lv_color_hex(COL_ACCENT2), true, LV_FONT_DEFAULT));
+    theme_load();                                /* apparence sombre ou claire */
 
     lv_timer_create(power_timer, 20, NULL);
     lv_timer_create(autosleep_timer, 1000, NULL);
