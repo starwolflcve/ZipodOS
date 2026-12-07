@@ -30,7 +30,7 @@ syslogd -C256              # journal en mémoire : logread
 klogd                      # messages du noyau vers le journal
 crond                      # tâches planifiées : crontab -e
 
-[ -c /dev/fb0 ] && /usr/bin/zsplash "demarrage"
+[ -c /dev/fb0 ] && /usr/bin/zsplash "Démarrage…"
 
 # --- Musique -----------------------------------------------------------------
 /usr/sbin/ipod-storage mount          # partition IPOD -> /media/ipod

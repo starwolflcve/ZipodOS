@@ -15,7 +15,7 @@ sed -i 's/else if(in.value == 0) dsc->state = LV_INDEV_STATE_PRESSED;/else if(in
     "$BUILD/lvgl-$LVGL_VERSION/src/drivers/evdev/lv_evdev.c"
 
 fonts="$BUILD/fonts"
-if [ ! -f "$fonts/Inter-SemiBold.ttf" ]; then
+if [ ! -f "$fonts/Inter-Medium.ttf" ]; then
     zip="$DL/Inter-$INTER_VERSION.zip"
     if [ ! -f "$zip" ]; then
         log "Téléchargement de la police Inter $INTER_VERSION"
@@ -29,6 +29,7 @@ import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
 for name, dest in (("extras/ttf/Inter-Regular.ttf", "Inter-Regular.ttf"),
                    ("extras/ttf/Inter-SemiBold.ttf", "Inter-SemiBold.ttf"),
+                   ("extras/ttf/Inter-Medium.ttf", "Inter-Medium.ttf"),          # horloges
                    ("LICENSE.txt", "Inter-LICENSE.txt")):
     open(f"{sys.argv[2]}/{dest}", "wb").write(z.read(name))
 PY

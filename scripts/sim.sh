@@ -48,7 +48,7 @@ if [ ! -d "$LVGL_DIR" ]; then
     tar -xzf "$B/dl/lvgl-$LVGL_VERSION.tar.gz" -C "$B"
 fi
 fonts="$R/usr/share/fonts"
-if [ ! -f "$fonts/Inter-SemiBold.ttf" ]; then
+if [ ! -f "$fonts/Inter-Medium.ttf" ]; then
     zip="$B/dl/Inter-$INTER_VERSION.zip"
     fetch "https://github.com/rsms/inter/releases/download/v$INTER_VERSION/Inter-$INTER_VERSION.zip" "$zip"
     mkdir -p "$fonts"
@@ -57,10 +57,15 @@ import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])
 for name, dest in (("extras/ttf/Inter-Regular.ttf", "Inter-Regular.ttf"),
                    ("extras/ttf/Inter-SemiBold.ttf", "Inter-SemiBold.ttf"),
+                   ("extras/ttf/Inter-Medium.ttf", "Inter-Medium.ttf"),          # horloges
                    ("LICENSE.txt", "Inter-LICENSE.txt")):
     open(f"{sys.argv[2]}/{dest}", "wb").write(z.read(name))
 PY
 fi
+
+# Icônes d'applications (les mêmes que sur l'iPod)
+mkdir -p "$R/usr/share/ipod-ui"
+cp -R "$TOP/rootfs/overlay/usr/share/ipod-ui/icons" "$R/usr/share/ipod-ui/"
 
 # --- Compilation -------------------------------------------------------------------
 log "Compilation (build/sim)"
@@ -100,9 +105,14 @@ ln -sfn "$target" "$M"
 # --- Lancement -----------------------------------------------------------------------
 cd "$R"
 rm -f run/zmusic.sock
+# À la sortie, quelle qu'en soit la cause (fenêtre fermée, Ctrl+C, terminal
+# fermé, signal), arrêter l'interface et le service de musique.
+upid=
+cleanup() { kill $upid $zpid 2>/dev/null || true; wait 2>/dev/null || true; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
 "$B/zmusic" daemon &
 zpid=$!
-trap 'kill $zpid 2>/dev/null; wait $zpid 2>/dev/null || true' EXIT
 for _ in $(seq 50); do [ -S run/zmusic.sock ] && break; sleep 0.1; done
 
 if [[ " $* " != *" --stdin "* ]]; then
@@ -119,4 +129,8 @@ if [[ " $* " != *" --stdin "* ]]; then
 
 EOF
 fi
-"$B/ipod-ui" "$@"
+# En arrière-plan, pour que « wait » laisse les signaux interrompre le script
+# (<&0 : garder l'entrée standard, utilisée par --stdin).
+"$B/ipod-ui" "$@" <&0 &
+upid=$!
+wait $upid

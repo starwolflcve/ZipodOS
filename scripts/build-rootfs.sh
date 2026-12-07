@@ -32,7 +32,8 @@ install -m 0755 "$BUILD/userspace/zmusic" "$R/usr/bin/zmusic"
 # Interface graphique et sa police (Inter, licence OFL)
 install -m 0755 "$BUILD/userspace/ipod-ui" "$R/usr/bin/ipod-ui"
 install -D -m 0644 -t "$R/usr/share/fonts" "$BUILD/fonts/Inter-Regular.ttf" \
-    "$BUILD/fonts/Inter-SemiBold.ttf" "$BUILD/fonts/Inter-LICENSE.txt"
+    "$BUILD/fonts/Inter-SemiBold.ttf" "$BUILD/fonts/Inter-Medium.ttf" \
+    "$BUILD/fonts/Inter-LICENSE.txt"
 # Son de test (3 s, 440 Hz) : vérifie la sortie audio sans musique copiée
 python3 "$TOP/scripts/gen-sounds.py" test "$R/usr/share/ipod/test.wav"
 chmod 0600 "$R/etc/shadow"
