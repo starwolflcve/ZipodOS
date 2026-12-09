@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Simulateur ipodOS : l'interface (ipod-ui) et le lecteur de musique (zmusic)
-# tournent directement sur l'ordinateur, sans QEMU ni Docker. C'est le même
-# code que sur l'iPod ; seule la couche matérielle change (userspace/sim/).
+# Simulateur ipodOS : l'interface (ipod-ui), le lecteur de musique (zmusic) et
+# le service Bluetooth (zbt) tournent directement sur l'ordinateur, sans QEMU
+# ni Docker. C'est le même code que sur l'iPod ; seule la couche matérielle
+# change (userspace/sim/) : le Bluetooth y est imaginaire (bt-sim.c), avec
+# quelques appareils pour essayer l'écran Bluetooth.
 #
 #   make sim                       compile si besoin et lance le simulateur
 #   make sim MUSIQUE=~/Music/X     joue la musique d'un dossier de l'ordinateur
@@ -104,16 +106,18 @@ ln -sfn "$target" "$M"
 
 # --- Lancement -----------------------------------------------------------------------
 cd "$R"
-rm -f run/zmusic.sock
+rm -f run/zmusic.sock run/zbt.sock
 # À la sortie, quelle qu'en soit la cause (fenêtre fermée, Ctrl+C, terminal
-# fermé, signal), arrêter l'interface et le service de musique.
-upid=
-cleanup() { kill $upid $zpid 2>/dev/null || true; wait 2>/dev/null || true; }
+# fermé, signal), arrêter l'interface et les services.
+upid= bpid=
+cleanup() { kill $upid $zpid $bpid 2>/dev/null || true; wait 2>/dev/null || true; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 "$B/zmusic" daemon &
 zpid=$!
-for _ in $(seq 50); do [ -S run/zmusic.sock ] && break; sleep 0.1; done
+"$B/zbt" daemon 2>/dev/null &
+bpid=$!
+for _ in $(seq 50); do [ -S run/zmusic.sock ] && [ -S run/zbt.sock ] && break; sleep 0.1; done
 
 if [[ " $* " != *" --stdin "* ]]; then
     cat <<EOF

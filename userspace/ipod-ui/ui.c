@@ -152,8 +152,7 @@ void fonts_init(void)
     font[F_BODY_B] = ttf(bold, lb, 34, i32);   /* titres de barre */
     font[F_TITLE]  = ttf(bold, lb, 44, i48);
     font[F_LARGE]  = ttf(bold, lb, 60, i48);   /* grands titres */
-    font[F_CLOCK]  = ttf(medium, lm, 180, i48); /* horloge de l'accueil */
-    font[F_LOCKCLOCK] = ttf(medium, lm, 128, i48); /* horloge de l'écran verrouillé */
+    font[F_CLOCK]  = ttf(medium, lm, 180, i48); /* horloge (accueil, verrouillage) */
     font[F_ICON]   = i32;
     font[F_ICON_L] = i48;
 }
@@ -577,6 +576,17 @@ void button_primary(lv_obj_t *b)
                                 lv_color_hex(theme->dark ? 0x000000 : 0xFFFFFF), 0);
 }
 
+/* Verre du dock : blanc translucide et liseré clair en sombre, blanc
+ * laiteux en clair ; la glissière de l'écran de verrouillage le reprend */
+void dock_material(lv_obj_t *o)
+{
+    lv_obj_set_style_bg_color(o, lv_color_hex(theme->dock), 0);
+    lv_obj_set_style_bg_opa(o, theme->dock_opa, 0);
+    lv_obj_set_style_border_width(o, theme->dock_edge ? 1 : 0, 0);
+    lv_obj_set_style_border_color(o, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(o, theme->dock_edge, 0);
+}
+
 /* Curseur : piste fine, remplissage bleu et bouton blanc ombré, comme les
  * curseurs des premiers iOS, sans le relief ; zone tactile élargie (doigt) */
 void slider_style(lv_obj_t *s)
@@ -594,11 +604,11 @@ void slider_style(lv_obj_t *s)
     lv_obj_set_ext_click_area(s, S(36));
 }
 
-/* ---- Barre d'état (lecture, batterie), au-dessus de tous les écrans ------
+/* ---- Barre d'état (lecture, Bluetooth, batterie), au-dessus de tous les écrans
  * La même partout que sur l'écran de verrouillage : verre noir, texte blanc,
  * sans heure (elle est en grand sur l'accueil et l'écran verrouillé). Sur
  * l'écran verrouillé, un cadenas au milieu. */
-static lv_obj_t *sb_bar, *sb_left, *sb_right, *sb_lock;
+static lv_obj_t *sb_bar, *sb_left, *sb_right, *sb_bt, *sb_lock;
 static int sb_locked;
 static lv_obj_t *toast_box;
 static lv_timer_t *toast_timer;
@@ -628,6 +638,9 @@ void statusbar_init(void)
     lv_obj_align(sb_left, LV_ALIGN_LEFT_MID, 0, 0);
     sb_right = lv_label_create(bar);
     lv_obj_align(sb_right, LV_ALIGN_RIGHT_MID, 0, 0);
+    sb_bt = lv_label_create(bar);                 /* Bluetooth, à gauche de la batterie */
+    lv_label_set_text(sb_bt, LV_SYMBOL_BLUETOOTH);
+    lv_obj_add_flag(sb_bt, LV_OBJ_FLAG_HIDDEN);
 
     /* cadenas (écran verrouillé) : anse en anneau, corps plein */
     sb_lock = lv_obj_create(bar);
@@ -667,6 +680,11 @@ void statusbar_update(void)
     if (!sb_left) return;
     lv_label_set_text(sb_left, player.state == 1 ? LV_SYMBOL_PLAY "  ipodOS" :
                                player.state == 2 ? LV_SYMBOL_PAUSE "  ipodOS" : "ipodOS");
+    /* Bluetooth : estompé s'il est allumé, net quand un appareil est connecté */
+    int b = bt_icon();
+    if (b) lv_obj_remove_flag(sb_bt, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(sb_bt, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_style_text_opa(sb_bt, b == 2 ? LV_OPA_COVER : LV_OPA_50, 0);
     int charging = 0, bat = hal_battery(&charging);
     if (bat < 0) {
         lv_label_set_text(sb_right, "");
@@ -676,6 +694,10 @@ void statusbar_update(void)
                            bat > 30 ? LV_SYMBOL_BATTERY_2 : bat > 10 ? LV_SYMBOL_BATTERY_1 :
                                       LV_SYMBOL_BATTERY_EMPTY;
         lv_label_set_text_fmt(sb_right, "%d %%  %s", bat, icon);
+    }
+    if (b) {
+        lv_obj_update_layout(sb_right);               /* largeur du nouveau texte */
+        lv_obj_align_to(sb_bt, sb_right, LV_ALIGN_OUT_LEFT_MID, bat < 0 ? 0 : -S(16), 0);
     }
 }
 

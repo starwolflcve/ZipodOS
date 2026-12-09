@@ -9,6 +9,10 @@
  * /media/ipod/Musique (MP3, FLAC, WAV, OGG) et se pilote par un socket Unix
  * avec un protocole texte d'une ligne (le même pour la commande et pour
  * l'interface graphique).
+ *
+ * Le son va au haut-parleur (ALSA), ou au casque Bluetooth quand il y en a
+ * un (service zbt). Si le casque se déconnecte, la lecture se met en pause,
+ * comme sur l'iPhone quand on débranche ses écouteurs.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -23,6 +27,7 @@
 #include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <syslog.h>
 #include <time.h>
@@ -33,6 +38,9 @@
 #ifndef SOCK_CLOEXEC                /* macOS (simulateur) */
 #define SOCK_CLOEXEC 0
 #define accept4(s, addr, len, flags) accept(s, addr, len)
+#endif
+#ifndef MSG_NOSIGNAL                /* macOS : SIGPIPE est déjà ignoré */
+#define MSG_NOSIGNAL 0
 #endif
 #ifdef IPOD_SIM                     /* simulateur : messages aussi dans le terminal */
 #define LOG_OPTIONS LOG_PERROR
@@ -201,6 +209,69 @@ static int next_pos(int user)
     return (repeat == 1 || user) ? 0 : -1;
 }
 
+/* ---- Sortie : casque Bluetooth ou haut-parleur -------------------------- */
+static struct pcm *pcm;             /* haut-parleur */
+static int bt = -1;                 /* casque : socket vers zbt */
+static int reopen_out;              /* un casque vient d'arriver : changer de sortie */
+
+/* zbt répond « rate=N » s'il a un casque prêt (N : fréquence du flux), et
+ * « none » sinon */
+static int bt_open(unsigned *rate)
+{
+    int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    struct sockaddr_un a = { .sun_family = AF_UNIX };
+    strcpy(a.sun_path, ZBT_AUDIO_SOCK);
+    if (s < 0) return -1;
+    struct timeval tv = { 1, 0 };
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    char l[32] = "";
+    int n = 0;
+    if (connect(s, (void *)&a, sizeof a) == 0)
+        while (n < (int)sizeof l - 1 && read(s, l + n, 1) == 1 && l[n] != '\n') n++;
+    l[n] = 0;
+    unsigned r;
+    if (sscanf(l, "rate=%u", &r) != 1 || !r) { close(s); return -1; }
+    int sz = 8192;                  /* peu d'avance : la pause reste immédiate */
+    setsockopt(s, SOL_SOCKET, SO_SNDBUF, &sz, sizeof sz);
+    *rate = r;
+    return s;
+}
+
+static int out_ready(void) { return pcm || bt >= 0; }
+
+static int out_open(unsigned *rate)
+{
+    if ((bt = bt_open(rate)) >= 0) {
+        syslog(LOG_INFO, "sortie : casque Bluetooth (%u Hz)", *rate);
+        return 0;
+    }
+    return (pcm = pcm_open(rate)) ? 0 : -1;
+}
+
+static void out_stop(void) { if (pcm) pcm_stop(pcm); }
+
+static void out_close(void)
+{
+    if (pcm) { pcm_close(pcm); pcm = NULL; }
+    if (bt >= 0) { close(bt); bt = -1; }
+}
+
+/* -1 : erreur ; -2 : le casque est parti */
+static int out_write(const short *buf, unsigned long frames)
+{
+    if (bt < 0) return pcm_write(pcm, buf, frames);
+    const char *p = (const char *)buf;
+    size_t left = frames * 4;
+    while (left) {
+        ssize_t n = send(bt, p, left, MSG_NOSIGNAL);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) return -2;
+        p += n;
+        left -= (size_t)n;
+    }
+    return 0;
+}
+
 /* ---- Fil de lecture ----------------------------------------------------- */
 
 static void *player(void *arg)
@@ -208,7 +279,6 @@ static void *player(void *arg)
     (void)arg;
     struct decoder *dec = NULL;
     struct dec_info di = { 0 };
-    struct pcm *pcm = NULL;
     unsigned out_rate = 0;
     unsigned cur_gen = 0;
     unsigned long done = 0;          /* trames décodées du morceau en cours */
@@ -218,10 +288,11 @@ static void *player(void *arg)
 
     for (;;) {
         pthread_mutex_lock(&mu);
+        if (reopen_out) { reopen_out = 0; out_close(); }  /* casque arrivé */
         while (state != PLAYING) {
-            if (pcm) {               /* pause/arrêt : couper le son tout de suite */
-                pcm_stop(pcm);
-                if (state == STOPPED) { pcm_close(pcm); pcm = NULL; }
+            if (out_ready()) {       /* pause/arrêt : couper le son tout de suite */
+                out_stop();
+                if (state == STOPPED) out_close();
             }
             if (state == STOPPED && dec) { dec_close(dec); dec = NULL; cur_gen = 0; }
             pthread_cond_wait(&cv, &mu);
@@ -244,17 +315,21 @@ static void *player(void *arg)
             done = 0;
             elapsed = 0;
             duration = di.frames ? (double)di.frames / di.rate : 0;
-            if (pcm) pcm_stop(pcm);
-            if (pcm && out_rate != (unsigned)di.rate) { pcm_close(pcm); pcm = NULL; }
-            if (!pcm) {
-                out_rate = di.rate;
-                if (!(pcm = pcm_open(&out_rate))) {
-                    syslog(LOG_ERR, "aucune sortie audio");
-                    state = STOPPED;
-                    pthread_mutex_unlock(&mu);
-                    continue;
-                }
+            out_stop();
+            if (out_ready() && out_rate != (unsigned)di.rate) out_close();
+            step = 0;
+        }
+        if (!out_ready()) {          /* premier morceau, ou sortie changée */
+            out_rate = di.rate;
+            if (out_open(&out_rate)) {
+                syslog(LOG_ERR, "aucune sortie audio");
+                state = STOPPED;
+                pthread_mutex_unlock(&mu);
+                continue;
             }
+            step = 0;
+        }
+        if (!step) {                 /* rééchantillonnage vers la sortie */
             step = ((unsigned long long)di.rate << 16) / out_rate;
             t = 0;
             prev[0] = prev[1] = 0;
@@ -264,7 +339,7 @@ static void *player(void *arg)
             if (di.frames && f >= di.frames) f = di.frames - 1;
             if (dec_seek(dec, f, di.channels) == 0) done = f;
             seek_to = -1;
-            pcm_stop(pcm);
+            out_stop();
         }
         int vol = volume;
         pthread_mutex_unlock(&mu);
@@ -314,7 +389,16 @@ static void *player(void *arg)
             prev[1] = st[(n - 1) * 2 + 1];
             o = out;
         }
-        if (pcm_write(pcm, o, on) < 0) {
+        int w = out_write(o, on);
+        if (w == -2) {               /* casque déconnecté : pause, comme l'iPhone */
+            syslog(LOG_INFO, "casque Bluetooth parti : pause");
+            out_close();
+            pthread_mutex_lock(&mu);
+            if (state == PLAYING) state = PAUSED;
+            pthread_mutex_unlock(&mu);
+            continue;
+        }
+        if (w < 0) {
             syslog(LOG_ERR, "erreur d'écriture audio");
             pthread_mutex_lock(&mu);
             state = STOPPED;
@@ -452,6 +536,9 @@ static void command(char *line, FILE *f)
     } else if (!strcmp(c, "shuffle")) {
         if (argc > 1) { shuffle = !strcmp(argv[1], "on") || !strcmp(argv[1], "1"); save_state(); }
         out(f, "shuffle=%d\n", shuffle);
+    } else if (!strcmp(c, "output")) {           /* zbt : un casque est prêt */
+        reopen_out = 1;
+        out(f, "ok\n");
     } else if (!strcmp(c, "repeat")) {
         if (argc > 1) {
             repeat = !strcmp(argv[1], "all") ? 1 : !strcmp(argv[1], "one") ? 2 : 0;

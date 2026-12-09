@@ -13,6 +13,8 @@ NANO_VERSION    ?= 8.2
 HTOP_VERSION    ?= 3.3.0
 XZ_VERSION      ?= 5.6.3
 E2FSPROGS_VERSION ?= 1.47.1
+# Codec SBC du Bluetooth (zbt : son vers les casques)
+SBC_VERSION     ?= 2.0
 
 # Interface graphique : bibliothèque LVGL et police Inter
 LVGL_VERSION    ?= 9.2.2

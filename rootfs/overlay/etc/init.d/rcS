@@ -36,6 +36,9 @@ crond                      # tâches planifiées : crontab -e
 /usr/sbin/ipod-storage mount          # partition IPOD -> /media/ipod
 zmusic daemon </dev/null >/dev/null 2>&1 &
 
+# --- Bluetooth ---------------------------------------------------------------
+zbt daemon </dev/null >/dev/null 2>&1 &
+
 # --- Réseau ------------------------------------------------------------------
 ip link set lo up
 if [ -e /sys/class/net/eth0 ]; then

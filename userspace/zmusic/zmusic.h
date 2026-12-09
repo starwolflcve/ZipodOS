@@ -10,6 +10,9 @@
 #define ZMUSIC_ROOT    IPOD_ROOT "/media/ipod/Musique"
 #define ZMUSIC_DATA    IPOD_ROOT "/media/ipod/.ipod"
 #define ZMUSIC_STATE   ZMUSIC_DATA "/zmusic.state"
+/* Son vers un casque Bluetooth : le service zbt le prend ici quand un casque
+ * est connecté (voir userspace/zbt) */
+#define ZBT_AUDIO_SOCK IPOD_ROOT "/run/zbt-audio.sock"
 
 struct track {
     char path[512];

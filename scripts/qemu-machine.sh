@@ -10,6 +10,11 @@
 # qemu_args AUDIODEV [DISQUE] [OPTIONS_DISQUE] remplit le tableau QEMU_ARGS
 # (compatible avec le bash 3.2 de macOS). IPOD_W et IPOD_H changent la taille
 # de l'écran simulé (par défaut 640x1136) ; l'interface s'y adapte.
+#
+# QEMU n'émule pas de Bluetooth. IPOD_BT_USB=VVVV:PPPP lui prête la clé
+# Bluetooth USB de l'ordinateur (numéros de vendeur et de produit, donnés par
+# « system_profiler SPUSBDataType » ou « lsusb ») ; il faut un QEMU avec
+# libusb et souvent sudo. La puce Bluetooth intégrée du Mac ne se prête pas.
 
 qemu_args() {
     local audiodev=$1 disk=${2:-} diskopts=${3:-}
@@ -25,5 +30,9 @@ qemu_args() {
     if [ -n "$disk" ]; then
         QEMU_ARGS+=(-drive "if=none,id=ipod,format=raw,file=$disk$diskopts"
              -device virtio-blk-device,drive=ipod)
+    fi
+    if [ -n "${IPOD_BT_USB:-}" ]; then
+        QEMU_ARGS+=(-device qemu-xhci,id=xhci
+             -device "usb-host,bus=xhci.0,vendorid=0x${IPOD_BT_USB%%:*},productid=0x${IPOD_BT_USB##*:}")
     fi
 }

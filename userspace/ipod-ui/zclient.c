@@ -1,7 +1,8 @@
 /*
- * ipod-ui : client du service de musique zmusic (socket /run/zmusic.sock).
- * Le protocole est celui de la commande zmusic : une ligne envoyée, une
- * réponse texte (voir userspace/zmusic/zmusic.c).
+ * ipod-ui : client des services zmusic (musique, /run/zmusic.sock) et zbt
+ * (Bluetooth, /run/zbt.sock). Le protocole est celui des commandes zmusic
+ * et zbt : une ligne envoyée, une réponse texte (voir userspace/zmusic/zmusic.c
+ * et userspace/zbt/zbt.c).
  */
 #define _GNU_SOURCE
 #include <stdarg.h>
@@ -16,6 +17,7 @@
 #include "ui.h"
 
 #define ZMUSIC_SOCK IPOD_ROOT "/run/zmusic.sock"
+#define ZBT_SOCK    IPOD_ROOT "/run/zbt.sock"
 #ifndef SOCK_CLOEXEC                     /* macOS (simulateur) */
 #define SOCK_CLOEXEC 0
 #endif
@@ -24,12 +26,12 @@ struct song *songs;
 int nsongs;
 struct player player = { .index = -1, .volume = 80 };
 
-int zm_request(const char *cmd, char **reply)
+static int sock_request(const char *path, const char *cmd, char **reply)
 {
     *reply = NULL;
     int s = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     struct sockaddr_un a = { .sun_family = AF_UNIX };
-    strcpy(a.sun_path, ZMUSIC_SOCK);
+    snprintf(a.sun_path, sizeof a.sun_path, "%s", path);
     if (s < 0) return -1;
     struct timeval tv = { 3, 0 };
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
@@ -52,17 +54,37 @@ int zm_request(const char *cmd, char **reply)
     return 0;
 }
 
-int zm_cmd(const char *fmt, ...)
+int zm_request(const char *cmd, char **reply) { return sock_request(ZMUSIC_SOCK, cmd, reply); }
+int zbt_request(const char *cmd, char **reply) { return sock_request(ZBT_SOCK, cmd, reply); }
+
+/* 0 si le service a accepté la commande (sa réponse ne commence pas par
+ * « err ») */
+static int vcmd(int (*req)(const char *, char **), const char *fmt, va_list ap)
 {
     char cmd[512], *reply;
-    va_list ap;
-    va_start(ap, fmt);
     vsnprintf(cmd, sizeof cmd, fmt, ap);
-    va_end(ap);
-    if (zm_request(cmd, &reply)) return -1;
+    if (req(cmd, &reply)) return -1;
     int err = !strncmp(reply, "err", 3);
     free(reply);
     return err ? -1 : 0;
+}
+
+int zm_cmd(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int r = vcmd(zm_request, fmt, ap);
+    va_end(ap);
+    return r;
+}
+
+int zbt_cmd(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    int r = vcmd(zbt_request, fmt, ap);
+    va_end(ap);
+    return r;
 }
 
 /* ---- Bibliothèque ------------------------------------------------------- */
@@ -107,7 +129,8 @@ void library_load(void)
 }
 
 /* ---- État du lecteur ---------------------------------------------------- */
-static void field(const char *reply, const char *key, char *out, size_t n)
+/* Valeur de « clé=valeur » dans une réponse ("" si absente) */
+void reply_field(const char *reply, const char *key, char *out, size_t n)
 {
     size_t kl = strlen(key);
     out[0] = 0;
@@ -130,24 +153,24 @@ void player_poll(void)
         player.index = -1;
         return;
     }
-    field(reply, "state", v, sizeof v);
+    reply_field(reply, "state", v, sizeof v);
     player.state = !strcmp(v, "playing") ? 1 : !strcmp(v, "paused") ? 2 : 0;
-    field(reply, "index", v, sizeof v);
+    reply_field(reply, "index", v, sizeof v);
     player.index = v[0] ? atoi(v) : -1;
-    field(reply, "title", player.title, sizeof player.title);
-    field(reply, "artist", player.artist, sizeof player.artist);
-    field(reply, "album", player.album, sizeof player.album);
-    field(reply, "elapsed", v, sizeof v);
+    reply_field(reply, "title", player.title, sizeof player.title);
+    reply_field(reply, "artist", player.artist, sizeof player.artist);
+    reply_field(reply, "album", player.album, sizeof player.album);
+    reply_field(reply, "elapsed", v, sizeof v);
     player.elapsed = atof(v);
-    field(reply, "duration", v, sizeof v);
+    reply_field(reply, "duration", v, sizeof v);
     player.duration = atof(v);
-    field(reply, "volume", v, sizeof v);
+    reply_field(reply, "volume", v, sizeof v);
     player.volume = atoi(v);
-    field(reply, "shuffle", v, sizeof v);
+    reply_field(reply, "shuffle", v, sizeof v);
     player.shuffle = atoi(v);
-    field(reply, "repeat", v, sizeof v);
+    reply_field(reply, "repeat", v, sizeof v);
     player.repeat = atoi(v);
-    field(reply, "tracks", v, sizeof v);
+    reply_field(reply, "tracks", v, sizeof v);
     player.tracks = atoi(v);
     free(reply);
 }

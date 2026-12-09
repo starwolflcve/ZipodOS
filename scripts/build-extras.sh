@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Compile en statique les outils absents de BusyBox : ncurses (bibliothèque),
-# nano (éditeur de texte) et htop (moniteur de processus).
+# nano (éditeur de texte) et htop (moniteur de processus), et les
+# bibliothèques des programmes d'ipodOS (libsbc pour le Bluetooth).
 # Résultat installé dans $BUILD/extras, copié ensuite dans le rootfs.
 . "$(dirname "$0")/lib.sh"
 
@@ -104,6 +105,21 @@ if [ ! -x "$EXTRAS/sbin/mke2fs" ]; then
             ln -sf e2fsck "$EXTRAS/sbin/fsck.ext$v"
         done
         ln -sf tune2fs "$EXTRAS/sbin/e2label"
+    )
+fi
+
+# --- libsbc (codec SBC du Bluetooth, pour zbt ; bibliothèque seule) -------------
+if [ ! -f "$SYSROOT/usr/lib/libsbc.a" ]; then
+    src="$BUILD/sbc-$SBC_VERSION"
+    fetch_extract "https://www.kernel.org/pub/linux/bluetooth/sbc-$SBC_VERSION.tar.xz" "$src"
+    log "Compilation de libsbc"
+    (
+        cd "$src"
+        ./configure --host="$HOST" --build="$BUILD_TRIPLET" --prefix=/usr \
+            --disable-shared --enable-static --disable-tools --disable-tester \
+            CFLAGS=-O2 >/dev/null
+        make -j"$JOBS" >/dev/null
+        make DESTDIR="$SYSROOT" install >/dev/null
     )
 fi
 

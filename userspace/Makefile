@@ -6,8 +6,11 @@ CFLAGS := -Os -Wall -Wextra -std=c99 -D_DEFAULT_SOURCE
 OUT    ?= build
 # Sources de LVGL (téléchargées par scripts/build-lvgl.sh)
 LVGL_DIR ?=
+# Bibliothèques compilées pour la cible (libsbc : scripts/build-extras.sh)
+SYSROOT  ?=
 
-all: $(OUT)/zsplash $(OUT)/zmusic $(if $(LVGL_DIR),$(OUT)/ipod-ui)
+all: $(OUT)/zsplash $(OUT)/zmusic $(OUT)/btfake $(if $(LVGL_DIR),$(OUT)/ipod-ui) \
+     $(if $(SYSROOT),$(OUT)/zbt)
 
 $(OUT)/zsplash: zsplash/zsplash.c
 	@mkdir -p $(OUT)
@@ -26,6 +29,20 @@ $(OUT)/stb_vorbis.o: third_party/stb_vorbis.c
 
 $(OUT)/zmusic: $(ZMUSIC_SRC) zmusic/zmusic.h $(OUT)/zmusic-decoder.o $(OUT)/stb_vorbis.o
 	$(CC) -O2 -Wall -Wextra -std=gnu99 -static -pthread -o $@ $(ZMUSIC_SRC) $(OUT)/zmusic-decoder.o $(OUT)/stb_vorbis.o -lm
+	$(CROSS_COMPILE)strip $@
+
+# ---- zbt : service Bluetooth --------------------------------------------------
+ZBT_SRC := zbt/zbt.c zbt/mgmt.c zbt/l2cap.c zbt/sdp.c zbt/hid.c zbt/a2dp.c zbt/avrcp.c
+$(OUT)/zbt: $(ZBT_SRC) zbt/zbt.h zbt/bt.h
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -std=gnu99 -static -pthread -I$(SYSROOT)/usr/include -o $@ $(ZBT_SRC) \
+		-L$(SYSROOT)/usr/lib -lsbc
+	$(CROSS_COMPILE)strip $@
+
+# btfake : adaptateur Bluetooth virtuel (essais sous QEMU)
+$(OUT)/btfake: zbt/btfake.c
+	@mkdir -p $(OUT)
+	$(CC) $(CFLAGS) -static -o $@ $<
 	$(CROSS_COMPILE)strip $@
 
 # ---- ipod-ui : interface graphique (LVGL) ----------------------------------

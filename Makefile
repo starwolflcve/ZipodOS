@@ -18,7 +18,7 @@ OUT   ?= $(TOP)/out
 JOBS  ?= $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
 export TOP BUILD OUT TARGET KERNEL_VERSION BUSYBOX_VERSION CROSS_COMPILE JOBS IPOD_VERSION
-export NCURSES_VERSION NANO_VERSION HTOP_VERSION XZ_VERSION E2FSPROGS_VERSION LVGL_VERSION INTER_VERSION
+export NCURSES_VERSION NANO_VERSION HTOP_VERSION XZ_VERSION E2FSPROGS_VERSION LVGL_VERSION INTER_VERSION SBC_VERSION
 
 .PHONY: all busybox extras lvgl userspace rootfs kernel disk run-qemu test devicetree sim clean distclean help
 
@@ -37,9 +37,9 @@ extras:
 lvgl:
 	scripts/build-lvgl.sh
 
-userspace: lvgl
+userspace: lvgl extras
 	$(MAKE) -C userspace -j$(JOBS) OUT=$(BUILD)/userspace CROSS_COMPILE=$(CROSS_COMPILE) \
-		LVGL_DIR=$(BUILD)/lvgl-$(LVGL_VERSION)
+		LVGL_DIR=$(BUILD)/lvgl-$(LVGL_VERSION) SYSROOT=$(BUILD)/sysroot
 
 rootfs: busybox extras userspace
 	scripts/build-rootfs.sh

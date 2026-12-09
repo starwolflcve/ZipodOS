@@ -160,7 +160,16 @@
 			reg = <0x32800000 0x1000>;
 			interrupt-parent = <&aic>;
 			interrupts = <0x18>;
-			status = "disabled";
+			status = "disabled";	/* horloges à décrire */
+
+			/* Puce Wi-Fi/Bluetooth BCM4334 : partie Bluetooth sur cette
+			 * UART (hci_bcm). Alimentation et réveil passent par le PMU et
+			 * la broche 0x0007 de l'arbre d'Apple : à décrire avec le
+			 * pilote GPIO. */
+			bluetooth {
+				compatible = "brcm,bcm4334-bt";
+				max-speed = <3000000>;
+			};
 		};
 
 		/* SPI1 : contrôleur tactile (« multi-touch,n78 »), voir la doc. */

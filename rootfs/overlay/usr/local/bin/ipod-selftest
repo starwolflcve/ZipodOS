@@ -160,6 +160,20 @@ t "volume"                    'zmusic volume 50 | grep -qx volume=50 && zmusic v
 t "aléatoire / répétition"    'zmusic shuffle on | grep -qx shuffle=1 && zmusic shuffle off | grep -qx shuffle=0 && zmusic repeat all | grep -qx repeat=1 && zmusic repeat off | grep -qx repeat=0'
 t "arrêt"                     'zmusic stop >/dev/null && zmusic status | grep -q "^state=stopped"'
 
+section "Bluetooth"
+# QEMU n'émule pas de Bluetooth : btfake joue un adaptateur (/dev/vhci) qui
+# trouve « Casque test » et « Manette test », mais ne peut pas s'y connecter.
+t "pile Bluetooth du noyau"   '[ -d /sys/class/bluetooth ] && [ -c /dev/vhci ]'
+t "service zbt"               'i=0; until zbt status >/dev/null 2>&1 || [ $i -gt 10 ]; do sleep 1; i=$((i+1)); done; zbt status | grep -q "^adapter="'
+btfake >/dev/null 2>&1 &
+bf=$!
+t "adaptateur (virtuel)"      'i=0; until zbt status | grep -q "^adapter=1" || [ $i -gt 10 ]; do sleep 1; i=$((i+1)); done; zbt status | grep -q "^adapter=1"'
+t "activation"                'zbt power on | grep -qx powered=1 && zbt status | grep -q "^powered=1"'
+t "recherche : casque, manette" 'zbt scan >/dev/null; i=0; until [ "$(zbt devices | grep -c found)" -ge 2 ] || [ $i -gt 15 ]; do sleep 1; i=$((i+1)); done; zbt devices | grep -q "headphones.*Casque test" && zbt devices | grep -q "gamepad.*Manette test"'
+t "échec de connexion signalé" 'zbt connect 00:00:5E:00:53:01 | grep -qx ok; i=0; until zbt status | grep -q "^msg=[1-9]" || [ $i -gt 30 ]; do sleep 1; i=$((i+1)); done; zbt status | grep -q "Impossible de jumeler.*Casque test"'
+t "désactivation, mémorisée"  'zbt power off | grep -qx powered=0 && grep -qx power=0 /media/ipod/.ipod/bluetooth.conf'
+kill $bf 2>/dev/null
+
 section "Interface graphique"
 t "ipod-ui + polices"         '[ -x /usr/bin/ipod-ui ] && for f in Regular SemiBold Medium; do [ -s /usr/share/fonts/Inter-$f.ttf ] || exit 1; done'
 t "écran 640x1136"            '[ -c /dev/fb0 ] && [ "$(cat /sys/class/graphics/fb0/virtual_size)" = "640,1136" ]'

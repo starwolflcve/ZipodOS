@@ -29,6 +29,9 @@ ln -sfn /run "$R/var/run"
 ln -sfn /proc/mounts "$R/etc/mtab"
 install -m 0755 "$BUILD/userspace/zsplash" "$R/usr/bin/zsplash"
 install -m 0755 "$BUILD/userspace/zmusic" "$R/usr/bin/zmusic"
+# Bluetooth : le service, et l'adaptateur virtuel des essais
+install -m 0755 "$BUILD/userspace/zbt" "$R/usr/bin/zbt"
+install -m 0755 "$BUILD/userspace/btfake" "$R/usr/bin/btfake"
 # Interface graphique et sa police (Inter, licence OFL)
 install -m 0755 "$BUILD/userspace/ipod-ui" "$R/usr/bin/ipod-ui"
 install -D -m 0644 -t "$R/usr/share/fonts" "$BUILD/fonts/Inter-Regular.ttf" \

@@ -25,6 +25,13 @@ extern int ui_scale_pct;                 /* 100 sur l'iPod ; calculé dans main.
 #define ROW_H      S(88)                 /* ligne de liste (44 points, comme iOS) */
 #define MARGIN     S(32)
 
+/* Accueil (l'écran de verrouillage reprend la même disposition) */
+#define CLOCK_H    S(232)                /* de la date au filet sous l'heure */
+#define WIDGET_H   S(420)                /* widget « En écoute » */
+#define DOCK_W     S(592)
+#define DOCK_H     S(164)
+#define DOCK_GAP   S(20)                 /* entre le dock et le bas de l'écran */
+
 /* ---- Couleurs : des gris et une seule couleur -------------------------
  * Inspirées des premiers iOS (le noir du premier iPhone, le bleu des
  * curseurs et des interrupteurs, le rouge de « éteindre »), dessinées à
@@ -68,7 +75,7 @@ void theme_set(const struct theme *t);   /* applique et enregistre */
 #define COL_ACCENT    (theme->accent)
 
 /* ---- Polices -------------------------------------------------------------- */
-enum { F_SMALL, F_SUB, F_SLIDE, F_BODY, F_BODY_B, F_TITLE, F_LARGE, F_CLOCK, F_LOCKCLOCK,
+enum { F_SMALL, F_SUB, F_SLIDE, F_BODY, F_BODY_B, F_TITLE, F_LARGE, F_CLOCK,
        F_ICON, F_ICON_L, F_COUNT };
 extern const lv_font_t *font[F_COUNT];
 void fonts_init(void);
@@ -106,6 +113,7 @@ lv_obj_t *round_button(lv_obj_t *parent, const char *symbol, const lv_font_t *f,
                        int size, lv_event_cb_t cb, void *data);
 void button_primary(lv_obj_t *b);                /* lecture : disque plein, couleur du texte */
 void slider_style(lv_obj_t *s);                  /* piste, remplissage bleu, bouton blanc */
+void dock_material(lv_obj_t *o);                 /* verre du dock (et de la glissière) */
 /* Icône d'application (musique, jeux, reglages), px x px pixels ; NULL si
  * le fichier manque (l'appelant dessine alors une icône de secours). */
 const lv_image_dsc_t *app_icon(const char *name, int px);
@@ -117,6 +125,15 @@ void toast(const char *text);
 /* ---- Écrans --------------------------------------------------------------- */
 lv_obj_t *home_create(void);
 void home_refresh(void);
+/* Morceaux de l'accueil, repris par l'écran de verrouillage */
+int32_t home_gap(void);                        /* espace entre l'heure, le widget et le dock */
+void clock_block(lv_obj_t *parent, int32_t y, lv_obj_t **date, lv_obj_t **clock);
+void date_set(lv_obj_t *date, const struct tm *tm);       /* « Lundi 7 décembre » */
+struct np_widget {                             /* widget « En écoute » */
+    lv_obj_t *card, *title, *artist, *album, *bar, *elapsed, *left, *play;
+};
+void np_widget_create(struct np_widget *n, lv_obj_t *parent, int32_t y, lv_event_cb_t on_open);
+void np_widget_refresh(struct np_widget *n);
 void music_open(void);
 void nowplaying_open(void);
 void games_open(void);
@@ -124,11 +141,11 @@ void settings_open(void);
 lv_obj_t *settings_create(void);
 void diskmode_open(void);
 extern int diskmode_active;                    /* stockage prêté à l'ordinateur */
-void date_text(char *b, size_t n, const struct tm *tm);   /* « lundi 7 décembre » */
 
-/* ---- Écran de verrouillage (lock.c), façon iPhone 4 ------------------------ */
+/* ---- Écran de verrouillage (lock.c) : l'accueil, la glissière en plus -------- */
 void lock_show(void);                          /* au démarrage et à la mise en veille */
 int lock_active(void);
+void lock_update(void);                        /* après une commande du widget */
 
 /* ---- Musique (client du service zmusic) ---------------------------------- */
 struct song {
@@ -149,10 +166,22 @@ extern struct player player;
 
 int zm_request(const char *cmd, char **reply);   /* 0 si le service répond */
 int zm_cmd(const char *fmt, ...);
+void reply_field(const char *reply, const char *key, char *out, size_t n);
 void library_load(void);
 void player_poll(void);
 void play_list(const int *idx, int n, int pos);  /* lance une liste de morceaux */
 int text_cmp(const char *a, const char *b);      /* tri sans accents ni casse */
+
+/* ---- Bluetooth (bluetooth.c, client du service zbt) ------------------------
+ * Réglages > Bluetooth : allumer, chercher, jumeler et connecter casques,
+ * enceintes, manettes, claviers et souris. L'état est relu chaque seconde
+ * pour la barre d'état et les demandes de code de jumelage. */
+int zbt_request(const char *cmd, char **reply);  /* 0 si le service répond */
+int zbt_cmd(const char *fmt, ...);
+void bt_init(void);                              /* au démarrage (main.c) */
+void bt_open(void);                              /* Réglages > Bluetooth */
+void bt_settings_row(lv_obj_t *content);         /* ligne « Bluetooth » des Réglages */
+int bt_icon(void);                               /* barre d'état : 0 rien, 1 allumé, 2 connecté */
 
 /* ---- Système (main.c) ------------------------------------------------------ */
 void hal_sleep(int on);

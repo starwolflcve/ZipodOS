@@ -27,9 +27,17 @@ static const char *jours[] = { "dimanche", "lundi", "mardi", "mercredi", "jeudi"
 static const char *mois[] = { "janvier", "février", "mars", "avril", "mai", "juin", "juillet",
                               "août", "septembre", "octobre", "novembre", "décembre" };
 
-void date_text(char *b, size_t n, const struct tm *tm)
+/* « Lundi » en gras, « 7 décembre » en gris : les deux morceaux d'une date
+ * créée par clock_block() */
+void date_set(lv_obj_t *date, const struct tm *tm)
 {
-    snprintf(b, n, "%s %d %s", jours[tm->tm_wday], tm->tm_mday, mois[tm->tm_mon]);
+    char j[16], d[32];
+    snprintf(j, sizeof j, "%s", jours[tm->tm_wday]);
+    j[0] -= 'a' - 'A';
+    snprintf(d, sizeof d, " %d %s", tm->tm_mday, mois[tm->tm_mon]);
+    lv_span_set_text(lv_spangroup_get_child(date, 0), j);
+    lv_span_set_text(lv_spangroup_get_child(date, 1), d);
+    lv_spangroup_refr_mode(date);
 }
 
 /* ---- Icônes d'applications ------------------------------------------------ */
@@ -89,35 +97,37 @@ static void gamepad(lv_obj_t *tile, int size, uint32_t bg)
  * commandes ; le toucher ouvre l'écran En écoute) et le dock des
  * applications, en bas de l'écran. */
 static lv_obj_t *home_scr, *h_time, *h_date;
-static lv_obj_t *h_title, *h_artist, *h_album, *h_bar, *h_elapsed, *h_left, *h_play;
+static struct np_widget h_np;
 
 static void open_music(lv_event_t *e) { (void)e; music_open(); }
 static void open_now(lv_event_t *e) { (void)e; nowplaying_open(); }
 static void open_games(lv_event_t *e) { (void)e; games_open(); }
 static void open_settings(lv_event_t *e) { (void)e; settings_open(); }
 
-static void home_cmd(const char *cmd)
+/* commandes du widget : l'accueil et l'écran de verrouillage suivent */
+static void np_cmd(const char *cmd)
 {
     zm_cmd("%s", cmd);
     player_poll();
     home_refresh();
+    lock_update();
     statusbar_update();
 }
 
-static void on_home_play(lv_event_t *e)
+static void on_np_play(lv_event_t *e)
 {
     (void)e;
     if (player.state == 0 && player.index < 0) {
         if (!nsongs) { toast("Aucun morceau : copiez de la musique depuis l'ordinateur"); return; }
         zm_cmd("queue all");
-        home_cmd("play 0");
+        np_cmd("play 0");
     } else {
-        home_cmd("toggle");
+        np_cmd("toggle");
     }
 }
 
-static void on_home_prev(lv_event_t *e) { (void)e; if (player.index >= 0) home_cmd("prev"); }
-static void on_home_next(lv_event_t *e) { (void)e; if (player.index >= 0) home_cmd("next"); }
+static void on_np_prev(lv_event_t *e) { (void)e; if (player.index >= 0) np_cmd("prev"); }
+static void on_np_next(lv_event_t *e) { (void)e; if (player.index >= 0) np_cmd("next"); }
 
 /* Icône d'application : l'image de /usr/share/ipod-ui/icons, ou à défaut
  * une icône dessinée (dégradé et symbole). */
@@ -184,10 +194,140 @@ static void home_deleted(lv_event_t *e)
     if (lv_event_get_target_obj(e) == home_scr) home_scr = NULL;
 }
 
-#define DOCK_H     S(164)
-#define DOCK_GAP   S(20)                 /* entre le dock et le bas de l'écran */
-#define WIDGET_H   S(420)
-#define CLOCK_H    S(232)                /* de la date au filet sous l'heure */
+/* ---- L'heure et le widget « En écoute » -----------------------------------
+ * L'écran de verrouillage les reprend à la même place que l'accueil : au
+ * déverrouillage, l'heure ne bouge pas. */
+
+/* L'heure, le widget et le dock se partagent la hauteur : trois espaces
+ * égaux (sous la barre d'état, entre l'heure et le widget, au-dessus du
+ * dock), quelle que soit la hauteur de l'écran. */
+int32_t home_gap(void)
+{
+    int32_t dock_top = lv_display_get_vertical_resolution(NULL) - DOCK_GAP - DOCK_H;
+    int32_t gap = (dock_top - STATUS_H - CLOCK_H - WIDGET_H) / 3;
+    return gap < S(16) ? S(16) : gap;
+}
+
+/* date (jour en gras), puis l'horloge, soulignée d'un filet */
+void clock_block(lv_obj_t *parent, int32_t y, lv_obj_t **date, lv_obj_t **clock)
+{
+    lv_obj_t *d = *date = lv_spangroup_create(parent);
+    lv_spangroup_set_mode(d, LV_SPAN_MODE_EXPAND);
+    lv_obj_align(d, LV_ALIGN_TOP_MID, 0, y);
+    lv_span_t *sp = lv_spangroup_new_span(d);              /* jour */
+    lv_style_set_text_font(lv_span_get_style(sp), font[F_BODY_B]);
+    lv_style_set_text_color(lv_span_get_style(sp), lv_color_hex(COL_TEXT));
+    sp = lv_spangroup_new_span(d);                         /* date */
+    lv_style_set_text_font(lv_span_get_style(sp), font[F_BODY]);
+    lv_style_set_text_color(lv_span_get_style(sp), lv_color_hex(COL_TEXT2));
+    *clock = clock_create(parent, font[F_CLOCK], COL_TEXT);
+    lv_obj_align(*clock, LV_ALIGN_TOP_MID, 0, y + S(24));
+    lv_obj_t *rule = lv_obj_create(parent);
+    lv_obj_set_size(rule, S(56), S(4));
+    lv_obj_align(rule, LV_ALIGN_TOP_MID, 0, y + CLOCK_H - S(4));
+    lv_obj_set_style_radius(rule, S(2), 0);
+    lv_obj_set_style_bg_color(rule, lv_color_hex(COL_ACCENT), 0);
+    lv_obj_set_style_border_width(rule, 0, 0);
+    lv_obj_remove_flag(rule, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+}
+
+/* Widget « En écoute » : pochette, morceau, progression et commandes. Le
+ * toucher appelle on_open (l'accueil ouvre l'écran En écoute ; NULL : rien). */
+void np_widget_create(struct np_widget *n, lv_obj_t *parent, int32_t y, lv_event_cb_t on_open)
+{
+    lv_obj_t *w = n->card = lv_obj_create(parent);
+    lv_obj_set_size(w, S(576), WIDGET_H);
+    lv_obj_align(w, LV_ALIGN_TOP_MID, 0, y);
+    lv_obj_set_style_radius(w, S(36), 0);
+    lv_obj_set_style_bg_color(w, lv_color_hex(theme->card), 0);
+    lv_obj_set_style_bg_opa(w, theme->card_opa, 0);
+    if (theme->card_shadow) {              /* apparence claire : widget posé sur le fond */
+        lv_obj_set_style_shadow_width(w, S(40), 0);
+        lv_obj_set_style_shadow_offset_y(w, S(8), 0);
+        lv_obj_set_style_shadow_color(w, lv_color_black(), 0);
+        lv_obj_set_style_shadow_opa(w, theme->card_shadow, 0);
+    }
+    lv_obj_set_style_border_width(w, 0, 0);
+    lv_obj_set_style_pad_all(w, S(28), 0);
+    lv_obj_remove_flag(w, LV_OBJ_FLAG_SCROLLABLE);
+    if (on_open) {
+        lv_obj_set_style_bg_color(w, lv_color_hex(theme->card_pr), LV_STATE_PRESSED);
+        lv_obj_set_style_bg_opa(w, theme->card_pr_opa, LV_STATE_PRESSED);
+        lv_obj_add_event_cb(w, on_open, LV_EVENT_CLICKED, NULL);
+    } else {
+        lv_obj_remove_flag(w, LV_OBJ_FLAG_CLICKABLE);
+    }
+
+    /* pochette par défaut : un carré gris et une note, comme les premiers iOS */
+    lv_obj_t *art = app_tile(w, COL_SEP, COL_PRESSED, S(150));
+    lv_obj_set_style_radius(art, S(16), 0);
+    lv_obj_set_style_shadow_width(art, 0, 0);
+    lv_obj_align(art, LV_ALIGN_TOP_LEFT, 0, 0);
+    lv_obj_remove_flag(art, LV_OBJ_FLAG_CLICKABLE);
+    glyph(art, LV_SYMBOL_AUDIO, COL_TEXT2);
+
+    n->title = lv_label_create(w);
+    one_line(n->title, font[F_BODY_B], S(346));
+    lv_obj_align(n->title, LV_ALIGN_TOP_LEFT, S(174), S(14));
+    n->artist = lv_label_create(w);
+    one_line(n->artist, font[F_SUB], S(346));
+    lv_obj_align(n->artist, LV_ALIGN_TOP_LEFT, S(174), S(64));
+    n->album = lv_label_create(w);
+    one_line(n->album, font[F_SUB], S(346));
+    lv_obj_set_style_text_color(n->album, lv_color_hex(COL_TEXT2), 0);
+    lv_obj_align(n->album, LV_ALIGN_TOP_LEFT, S(174), S(102));
+
+    /* progression (pour avancer dans le morceau : l'écran En écoute) */
+    n->bar = lv_bar_create(w);
+    lv_obj_set_size(n->bar, S(520), S(8));
+    lv_obj_align(n->bar, LV_ALIGN_TOP_MID, 0, S(176));
+    lv_obj_set_style_bg_color(n->bar, lv_color_hex(COL_SEP), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(n->bar, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(n->bar, lv_color_hex(COL_TEXT), LV_PART_INDICATOR);
+    lv_obj_remove_flag(n->bar, LV_OBJ_FLAG_CLICKABLE);
+    n->elapsed = small_text(w, LV_ALIGN_TOP_LEFT, 0, S(194));
+    n->left = small_text(w, LV_ALIGN_TOP_RIGHT, 0, S(194));
+
+    /* commandes */
+    lv_obj_t *b = round_button(w, LV_SYMBOL_PREV, font[F_ICON_L], S(100), on_np_prev, NULL);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, -S(160), -S(6));
+    b = round_button(w, LV_SYMBOL_NEXT, font[F_ICON_L], S(100), on_np_next, NULL);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, S(160), -S(6));
+    n->play = round_button(w, LV_SYMBOL_PLAY, font[F_ICON_L], S(112), on_np_play, NULL);
+    button_primary(n->play);
+    lv_obj_align(n->play, LV_ALIGN_BOTTOM_MID, 0, 0);
+}
+
+static void mmss(char *b, size_t n, double sec)
+{
+    int t = sec > 0 ? (int)sec : 0;
+    snprintf(b, n, "%d:%02d", t / 60, t % 60);
+}
+
+void np_widget_refresh(struct np_widget *n)
+{
+    char a[16] = "", r[16] = "";
+    int dur = (int)player.duration, playing = player.index >= 0 && player.state;
+    /* artiste en texte ; sans lecture, le nombre de morceaux en texte secondaire */
+    lv_obj_set_style_text_color(n->artist, lv_color_hex(playing ? COL_TEXT : COL_TEXT2), 0);
+    if (playing) {
+        lv_label_set_text(n->title, player.title);
+        lv_label_set_text(n->artist, player.artist);
+        lv_label_set_text(n->album, player.album);
+        mmss(a, sizeof a, player.elapsed);
+        if (dur > 0) { r[0] = '-'; mmss(r + 1, sizeof r - 1, player.duration - player.elapsed); }
+    } else {
+        lv_label_set_text(n->title, "Aucune lecture");
+        lv_label_set_text_fmt(n->artist, nsongs > 1 ? "%d morceaux" : nsongs ? "%d morceau" : "Bibliothèque vide", nsongs);
+        lv_label_set_text(n->album, nsongs ? "Touchez " LV_SYMBOL_PLAY " pour écouter" : "");
+        dur = 0;
+    }
+    lv_bar_set_range(n->bar, 0, dur > 0 ? dur : 1);
+    lv_bar_set_value(n->bar, dur > 0 ? (int)player.elapsed : 0, LV_ANIM_OFF);
+    lv_label_set_text(n->elapsed, a);
+    lv_label_set_text(n->left, r);
+    lv_label_set_text(lv_obj_get_child(n->play, 0), player.state == 1 ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+}
 
 lv_obj_t *home_create(void)
 {
@@ -200,44 +340,15 @@ lv_obj_t *home_create(void)
     lv_obj_set_style_text_font(s, font[F_BODY], 0);
     lv_obj_remove_flag(s, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* L'heure, le widget et le dock se partagent la hauteur : trois espaces
-     * égaux (sous la barre d'état, entre l'heure et le widget, au-dessus du
-     * dock), quelle que soit la hauteur de l'écran. */
-    int32_t dock_top = lv_display_get_vertical_resolution(NULL) - DOCK_GAP - DOCK_H;
-    int32_t gap = (dock_top - STATUS_H - CLOCK_H - WIDGET_H) / 3;
-    if (gap < S(16)) gap = S(16);
-    int32_t y = STATUS_H + gap;
-
-    /* date (jour en gras), puis l'horloge en chiffres fins, soulignée d'un filet */
-    h_date = lv_spangroup_create(s);
-    lv_spangroup_set_mode(h_date, LV_SPAN_MODE_EXPAND);
-    lv_obj_align(h_date, LV_ALIGN_TOP_MID, 0, y);
-    lv_span_t *sp = lv_spangroup_new_span(h_date);         /* jour */
-    lv_style_set_text_font(lv_span_get_style(sp), font[F_BODY_B]);
-    lv_style_set_text_color(lv_span_get_style(sp), lv_color_hex(COL_TEXT));
-    sp = lv_spangroup_new_span(h_date);                    /* date */
-    lv_style_set_text_font(lv_span_get_style(sp), font[F_BODY]);
-    lv_style_set_text_color(lv_span_get_style(sp), lv_color_hex(COL_TEXT2));
-    h_time = clock_create(s, font[F_CLOCK], COL_TEXT);
-    lv_obj_align(h_time, LV_ALIGN_TOP_MID, 0, y + S(24));
-    lv_obj_t *rule = lv_obj_create(s);
-    lv_obj_set_size(rule, S(56), S(4));
-    lv_obj_align(rule, LV_ALIGN_TOP_MID, 0, y + CLOCK_H - S(4));
-    lv_obj_set_style_radius(rule, S(2), 0);
-    lv_obj_set_style_bg_color(rule, lv_color_hex(COL_ACCENT), 0);
-    lv_obj_set_style_border_width(rule, 0, 0);
-    lv_obj_remove_flag(rule, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    int32_t gap = home_gap(), y = STATUS_H + gap;
+    clock_block(s, y, &h_date, &h_time);
 
     /* dock : les applications, en bas de l'écran */
     lv_obj_t *dock = lv_obj_create(s);
-    lv_obj_set_size(dock, S(592), DOCK_H);
+    lv_obj_set_size(dock, DOCK_W, DOCK_H);
     lv_obj_align(dock, LV_ALIGN_BOTTOM_MID, 0, -DOCK_GAP);
     lv_obj_set_style_radius(dock, S(44), 0);
-    lv_obj_set_style_bg_color(dock, lv_color_hex(theme->dock), 0);
-    lv_obj_set_style_bg_opa(dock, theme->dock_opa, 0);
-    lv_obj_set_style_border_width(dock, theme->dock_edge ? 1 : 0, 0);   /* bord du verre */
-    lv_obj_set_style_border_color(dock, lv_color_white(), 0);
-    lv_obj_set_style_border_opa(dock, theme->dock_edge, 0);
+    dock_material(dock);
     lv_obj_set_style_pad_all(dock, 0, 0);
     lv_obj_set_flex_flow(dock, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(dock, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -248,74 +359,12 @@ lv_obj_t *home_create(void)
     app(dock, "reglages", 0x3A3A3C, 0x1C1C1E, LV_SYMBOL_SETTINGS, 0xFFFFFF, open_settings);
 
     /* widget « En écoute », entre l'heure et le dock */
-    lv_obj_t *w = lv_obj_create(s);
-    lv_obj_set_size(w, S(576), WIDGET_H);
-    lv_obj_align(w, LV_ALIGN_TOP_MID, 0, y + CLOCK_H + gap);
-    lv_obj_set_style_radius(w, S(36), 0);
-    lv_obj_set_style_bg_color(w, lv_color_hex(theme->card), 0);
-    lv_obj_set_style_bg_opa(w, theme->card_opa, 0);
-    lv_obj_set_style_bg_color(w, lv_color_hex(theme->card_pr), LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(w, theme->card_pr_opa, LV_STATE_PRESSED);
-    if (theme->card_shadow) {              /* apparence claire : widget posé sur le fond */
-        lv_obj_set_style_shadow_width(w, S(40), 0);
-        lv_obj_set_style_shadow_offset_y(w, S(8), 0);
-        lv_obj_set_style_shadow_color(w, lv_color_black(), 0);
-        lv_obj_set_style_shadow_opa(w, theme->card_shadow, 0);
-    }
-    lv_obj_set_style_border_width(w, 0, 0);
-    lv_obj_set_style_pad_all(w, S(28), 0);
-    lv_obj_remove_flag(w, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_event_cb(w, open_now, LV_EVENT_CLICKED, NULL);
-
-    /* pochette par défaut : un carré gris et une note, comme les premiers iOS */
-    lv_obj_t *art = app_tile(w, COL_SEP, COL_PRESSED, S(150));
-    lv_obj_set_style_radius(art, S(16), 0);
-    lv_obj_set_style_shadow_width(art, 0, 0);
-    lv_obj_align(art, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_obj_remove_flag(art, LV_OBJ_FLAG_CLICKABLE);
-    glyph(art, LV_SYMBOL_AUDIO, COL_TEXT2);
-
-    h_title = lv_label_create(w);
-    one_line(h_title, font[F_BODY_B], S(346));
-    lv_obj_align(h_title, LV_ALIGN_TOP_LEFT, S(174), S(14));
-    h_artist = lv_label_create(w);
-    one_line(h_artist, font[F_SUB], S(346));
-    lv_obj_align(h_artist, LV_ALIGN_TOP_LEFT, S(174), S(64));
-    h_album = lv_label_create(w);
-    one_line(h_album, font[F_SUB], S(346));
-    lv_obj_set_style_text_color(h_album, lv_color_hex(COL_TEXT2), 0);
-    lv_obj_align(h_album, LV_ALIGN_TOP_LEFT, S(174), S(102));
-
-    /* progression (pour avancer dans le morceau : l'écran En écoute) */
-    h_bar = lv_bar_create(w);
-    lv_obj_set_size(h_bar, S(520), S(8));
-    lv_obj_align(h_bar, LV_ALIGN_TOP_MID, 0, S(176));
-    lv_obj_set_style_bg_color(h_bar, lv_color_hex(COL_SEP), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(h_bar, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(h_bar, lv_color_hex(COL_TEXT), LV_PART_INDICATOR);
-    lv_obj_remove_flag(h_bar, LV_OBJ_FLAG_CLICKABLE);
-    h_elapsed = small_text(w, LV_ALIGN_TOP_LEFT, 0, S(194));
-    h_left = small_text(w, LV_ALIGN_TOP_RIGHT, 0, S(194));
-
-    /* commandes */
-    lv_obj_t *b = round_button(w, LV_SYMBOL_PREV, font[F_ICON_L], S(100), on_home_prev, NULL);
-    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, -S(160), -S(6));
-    b = round_button(w, LV_SYMBOL_NEXT, font[F_ICON_L], S(100), on_home_next, NULL);
-    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, S(160), -S(6));
-    h_play = round_button(w, LV_SYMBOL_PLAY, font[F_ICON_L], S(112), on_home_play, NULL);
-    button_primary(h_play);
-    lv_obj_align(h_play, LV_ALIGN_BOTTOM_MID, 0, 0);
+    np_widget_create(&h_np, s, y + CLOCK_H + gap, open_now);
 
     lv_timer_t *tick = lv_timer_create(home_tick, 1000, NULL);
     lv_obj_add_event_cb(s, home_deleted, LV_EVENT_DELETE, tick);
     home_refresh();
     return s;
-}
-
-static void mmss(char *b, size_t n, double sec)
-{
-    int t = sec > 0 ? (int)sec : 0;
-    snprintf(b, n, "%d:%02d", t / 60, t % 60);
 }
 
 void home_refresh(void)
@@ -328,37 +377,11 @@ void home_refresh(void)
     static lv_obj_t *date_obj;                 /* date écrite une fois par jour */
     static int date_day = -1;
     if (date_obj != h_date || date_day != tm.tm_yday) {
-        char j[16], d[32];
-        snprintf(j, sizeof j, "%s", jours[tm.tm_wday]);
-        j[0] -= 'a' - 'A';                     /* « Lundi » */
-        snprintf(d, sizeof d, " %d %s", tm.tm_mday, mois[tm.tm_mon]);
-        lv_span_set_text(lv_spangroup_get_child(h_date, 0), j);
-        lv_span_set_text(lv_spangroup_get_child(h_date, 1), d);
-        lv_spangroup_refr_mode(h_date);
+        date_set(h_date, &tm);
         date_obj = h_date;
         date_day = tm.tm_yday;
     }
-    char a[16] = "", r[16] = "";
-    int dur = (int)player.duration, playing = player.index >= 0 && player.state;
-    /* artiste en texte ; sans lecture, le nombre de morceaux en texte secondaire */
-    lv_obj_set_style_text_color(h_artist, lv_color_hex(playing ? COL_TEXT : COL_TEXT2), 0);
-    if (playing) {
-        lv_label_set_text(h_title, player.title);
-        lv_label_set_text(h_artist, player.artist);
-        lv_label_set_text(h_album, player.album);
-        mmss(a, sizeof a, player.elapsed);
-        if (dur > 0) { r[0] = '-'; mmss(r + 1, sizeof r - 1, player.duration - player.elapsed); }
-    } else {
-        lv_label_set_text(h_title, "Aucune lecture");
-        lv_label_set_text_fmt(h_artist, nsongs > 1 ? "%d morceaux" : nsongs ? "%d morceau" : "Bibliothèque vide", nsongs);
-        lv_label_set_text(h_album, nsongs ? "Touchez " LV_SYMBOL_PLAY " pour écouter" : "");
-        dur = 0;
-    }
-    lv_bar_set_range(h_bar, 0, dur > 0 ? dur : 1);
-    lv_bar_set_value(h_bar, dur > 0 ? (int)player.elapsed : 0, LV_ANIM_OFF);
-    lv_label_set_text(h_elapsed, a);
-    lv_label_set_text(h_left, r);
-    lv_label_set_text(lv_obj_get_child(h_play, 0), player.state == 1 ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+    np_widget_refresh(&h_np);
 }
 
 /* ---- Musique : listes ------------------------------------------------------- */
@@ -786,6 +809,9 @@ lv_obj_t *settings_create(void)
     lv_obj_t *c = screen_content(scr);
     char b[128];
     player_poll();
+
+    list_section(c, "Sans fil");
+    bt_settings_row(c);
 
     list_section(c, "Musique");
     lv_obj_t *row = list_row(c, "Lecture aléatoire", NULL, NULL, NULL, NULL);

@@ -9,8 +9,8 @@ connexion. On pourra aussi y ajouter des jeux.
 
 > État : sous QEMU, le système démarre sur une interface tactile façon iPod
 > (écran de verrouillage, accueil avec widget de lecture et dock, Musique,
-> En écoute, Jeux, Réglages). Il a aussi un shell complet, le réseau, environ 400 commandes
-> Linux et le lecteur de musique, validés par un autotest. Sur le Mac,
+> En écoute, Jeux, Réglages, Bluetooth). Il a aussi un shell complet, le réseau, environ 400 commandes
+> Linux, le lecteur de musique et le service Bluetooth, validés par un autotest. Sur le Mac,
 > `make sim` lance l'interface et la musique en quelques secondes. Pour le
 > vrai iPod, le DeviceTree d'Apple est extrait et le pilote du contrôleur
 > d'interruptions et du timer est écrit, mais rien n'a encore tourné sur
@@ -23,7 +23,7 @@ connexion. On pourra aussi y ajouter des jeux.
 ┌─────────────────────────────────────────────┐
 │ ipod-ui : interface tactile (LVGL)          │
 ├─────────────────────────────────────────────┤
-│ ipodOS : zmusic, zsplash, scripts ipod-*    │
+│ ipodOS : zmusic, zbt, zsplash, ipod-*       │
 ├─────────────────────────────────────────────┤
 │ BusyBox (init, shell, ~400 commandes)       │
 │ + nano, htop, xz, e2fsprogs  — initramfs    │
@@ -61,9 +61,11 @@ le Mac.
 
 La musique du simulateur est dans `out/sim/musique` : trois morceaux de démo
 au premier lancement. Le mode disque des Réglages ouvre ce dossier dans le
-Finder. `make clean` ne touche pas à `out/sim`. Le simulateur ne fait tourner
-que l'interface et le lecteur : pour le noyau, le shell et les commandes, il
-faut l'image complète sous QEMU.
+Finder. `make clean` ne touche pas à `out/sim`. Le Bluetooth y est
+imaginaire : quelques appareils pour essayer Réglages > Bluetooth. Le
+simulateur ne fait tourner que l'interface, le lecteur et le service
+Bluetooth : pour le noyau, le shell et les commandes, il faut l'image
+complète sous QEMU.
 Détails : [docs/INTERFACE.md](docs/INTERFACE.md#simulateur-sur-lordinateur-make-sim).
 
 ### Système complet sous QEMU
@@ -130,12 +132,13 @@ boutons de l'iPod :
 | Lecture/pause | Espace |
 | Morceau suivant / précédent | Flèche droite / gauche |
 
-Au démarrage et à chaque réveil, l'écran de verrouillage rappelle celui de
-l'iPhone 4 : la date et l'heure en grand dans une barre de verre fumé, la
-molette d'un iPod en filigrane (ou les commandes du morceau en cours) et, en
-bas, la glissière « faire glisser pour déverrouiller » parcourue d'un
-reflet. On déverrouille en faisant glisser le bouton jusqu'au bout, et l'on
-retrouve l'écran quitté. Sans toucher, l'écran verrouillé s'éteint après 10 s.
+Au démarrage et à chaque réveil, l'écran de verrouillage attend. C'est
+l'accueil sans le dock : la date et l'heure à la même place, le widget
+« En écoute » quand un morceau est en cours et, à la place du dock, la
+glissière « faire glisser pour déverrouiller », dont le texte est parcouru
+d'un reflet. On déverrouille en faisant glisser le bouton jusqu'au bout, ou
+d'un geste vif vers la droite : l'écran s'efface et l'on retrouve l'écran
+quitté. Sans toucher, l'écran verrouillé s'éteint après 10 s.
 
 L'accueil montre la date et l'heure, le widget « En écoute » (morceau en
 cours, progression, lecture/pause, précédent/suivant) et, en bas, le dock
@@ -144,8 +147,8 @@ progression, commandes, volume, aléatoire, répétition. Le dock contient :
 
 - **Musique** : artistes, albums, morceaux, lecture aléatoire ;
 - **Jeux** : les dossiers de `Jeux/` (le format des jeux reste à choisir) ;
-- **Réglages** : musique, mode disque, luminosité, mise en veille,
-  apparence (sombre ou claire), informations.
+- **Réglages** : Bluetooth, musique, mode disque, luminosité, mise en
+  veille, apparence (sombre ou claire), informations.
 
 Le style reprend les premiers iOS, dessiné à plat comme aujourd'hui : des
 gris, le noir du premier iPhone, et une seule couleur, le bleu, pour ce qui
@@ -172,6 +175,8 @@ avoir aussi le shell dans la fenêtre à la place de l'interface, ajouter
   `mkfs.ext4`, `sudo`… La liste complète est dans
   [docs/COMMANDES.md](docs/COMMANDES.md). `man COMMANDE` affiche l'aide.
 - **Musique** : `zmusic list`, `zmusic play 0`, `zmusic status` (voir
+  ci-dessous).
+- **Bluetooth** : `zbt status`, `zbt devices`, `zbt connect ADRESSE` (voir
   ci-dessous).
 - **Arrêt** : `poweroff` ou `reboot`.
 
@@ -216,6 +221,41 @@ viennent des étiquettes du fichier, sinon des noms de dossiers. Les fichiers
 AAC/M4A (ceux d'iTunes) ne sont pas encore lus, et les morceaux protégés
 d'Apple Music ne le seront jamais.
 
+## Bluetooth
+
+Réglages > Bluetooth jumelle et connecte :
+
+- **casques et enceintes** : la musique passe par eux (A2DP, son SBC), et
+  leurs boutons lecture, suivant, précédent et volume commandent l'iPod
+  (AVRCP). S'ils se déconnectent, la lecture se met en pause ;
+- **manettes, claviers et souris** (HID) : le noyau en fait des
+  périphériques d'entrée ordinaires, prêts pour les jeux.
+
+Toucher un appareil de « Autres appareils » le jumelle puis le connecte. Les
+appareils jumelés sont gardés dans `/media/ipod/.ipod/bluetooth.conf` et se
+retrouvent au démarrage suivant. Le détail de l'écran est dans
+[docs/INTERFACE.md](docs/INTERFACE.md#bluetooth).
+
+Le service `zbt` démarre avec le système et se pilote aussi en ligne de
+commande :
+
+| Commande | Effet |
+|---|---|
+| `zbt status` | état : adaptateur, allumé, recherche, appareils connectés |
+| `zbt devices` | appareils : adresse, type, état, nom |
+| `zbt power on`, `power off` | allumer ou éteindre le Bluetooth |
+| `zbt scan` | chercher les appareils alentour pendant 30 s |
+| `zbt connect ADRESSE` | jumeler si besoin, puis connecter |
+| `zbt disconnect ADRESSE`, `forget ADRESSE` | déconnecter, oublier |
+| `zbt confirm yes` | accepter le code de jumelage affiché |
+
+QEMU n'émule pas de Bluetooth. `btfake &` y branche un adaptateur virtuel
+qui trouve un casque et une manette, sans pouvoir s'y connecter (c'est ce
+que vérifie l'autotest). Pour essayer de vrais appareils, on peut prêter à
+QEMU une clé Bluetooth USB : `IPOD_BT_USB=vendeur:produit
+./scripts/run-qemu.sh` (pas encore essayé). Dans le simulateur, le Bluetooth
+est imaginaire, avec quelques appareils pour essayer l'écran.
+
 ## Arborescence
 
 ```
@@ -229,8 +269,9 @@ rootfs/overlay/           fichiers d'ipodOS copiés dans l'initramfs
   usr/sbin/               scripts ipod-* (stockage, shell à l'écran, clavier, USB)
 userspace/                programmes ipodOS en C
   ipod-ui/                interface graphique (LVGL) ; hal-linux.c : couche matérielle
-  sim/                    simulateur sur ordinateur : couche matérielle et son (SDL3)
+  sim/                    simulateur sur ordinateur : couche matérielle, son (SDL3), Bluetooth imaginaire
   zmusic/                 lecteur de musique (service + commande)
+  zbt/                    service Bluetooth (jumelage, casques, manettes) + adaptateur virtuel
   zsplash/                écran de démarrage
   third_party/            décodeurs audio libres (minimp3, dr_flac, dr_wav, stb_vorbis)
 scripts/                  build-*.sh, run-qemu.sh, test-qemu.sh, ipod-disk.sh, docker.sh
@@ -253,6 +294,9 @@ Le logiciel avance sous QEMU ; le matériel de l'iPod suit en parallèle.
 - [x] Musique : service de lecture `zmusic`, stockage `IPOD`, copie depuis l'ordinateur
 - [x] Interface graphique façon iPod : écran de verrouillage, accueil, Musique (artistes, albums, morceaux), lecture en cours, réglages, apparence sombre ou claire
 - [x] Simulateur sur le Mac (`make sim`) : l'interface et la musique sans QEMU
+- [x] Bluetooth : service `zbt` et Réglages > Bluetooth (casques, enceintes,
+  manettes, claviers) ; testé avec un adaptateur virtuel, reste à essayer
+  avec de vrais appareils
 - [ ] Jeux : format d'installation dans `Jeux/` et premiers jeux
 - [ ] Lecture AAC/M4A, pochettes d'album
 
@@ -267,6 +311,8 @@ Le logiciel avance sous QEMU ; le matériel de l'iPod suit en parallèle.
   ([docs/BRINGUP-AIC.md](docs/BRINGUP-AIC.md))
 - [ ] USB `dwc2` en gadget : shell et mode disque depuis l'ordinateur
 - [ ] Codec audio : le son sur la prise casque et le haut-parleur
+- [ ] Bluetooth : puce BCM4334 sur l'UART, micrologiciel `BCM4334B0.hcd`
+  (le service et l'interface sont prêts)
 - [ ] NAND : garder la musique entre deux démarrages (difficile)
 - [ ] Boutons, tactile, 2e cœur, batterie, Wi-Fi
 

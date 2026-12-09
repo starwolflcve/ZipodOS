@@ -35,7 +35,7 @@ Les adresses, interruptions, broches et puces viennent du DeviceTree Apple
 | NAND | `fmi,s5l8940x`, FTL Apple propriétaire | à écrire (difficile) | **requis pour garder la musique** ; en attendant, tout est en RAM |
 | Codec audio | **Cirrus Logic CS42L81** (SPI2 + I2S0), ampli **CS35L19** (I2C0) | à écrire | **requis pour la musique** |
 | PMU / batterie | **Dialog D1881** (I2C0, `0x74`), batterie 1080 mAh | à écrire | |
-| Wi-Fi / Bluetooth | Wi-Fi en **USB HSIC** (pas SDIO), Bluetooth sur UART3 | à étudier | |
+| Wi-Fi / Bluetooth | Wi-Fi en **USB HSIC** (pas SDIO), Bluetooth sur UART3 | Bluetooth : `hci_uart` + `btbcm` (nœud `brcm,bcm4334-bt` dans le DTS) ; Wi-Fi : à étudier | Bluetooth : il faut l'UART (horloges) et le micrologiciel `brcm/BCM4334B0.hcd` dans `/lib/firmware`, à récupérer (Broadcom ne le diffuse pas librement) ; le service `zbt` et l'interface sont prêts |
 | Accéléromètre, gyroscope | I2C2 : `0x1D` et `0x6A` (ST probable) | `st_accel` / `st_gyro` probables | pour les jeux |
 | GPU | PowerVR SGX543MP2, `0x35100000` | aucun pilote libre | probablement jamais |
 

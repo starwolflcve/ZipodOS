@@ -188,6 +188,7 @@ int main(int argc, char **argv)
     player_poll();
     lv_screen_load(home_create());
     statusbar_init();
+    bt_init();                                   /* état du Bluetooth, chaque seconde */
     lock_show();                                 /* comme l'iPhone : verrouillé au démarrage */
 
     for (;;) {
